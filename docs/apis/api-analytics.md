@@ -257,7 +257,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 }
 ```
 
-Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas.
+Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. En esta versión solo está disponible `demand`; los demás marts responden `400` hasta que se implementen.
 
 **Respuesta Exitosa (200 OK):**
 ```json
@@ -268,7 +268,7 @@ Cada fila lleva las columnas del mart (las de su consulta sin los campos calcula
 
 | Código | Cuándo |
 | :--- | :--- |
-| `400 Bad Request` | `{mart}` desconocido, ventana mal formada o con `windowFrom` no anterior a `windowTo`, una fila fuera de la ventana, una fila con valores negativos o campos que faltan, o más de 5000 filas. |
+| `400 Bad Request` | `{mart}` desconocido o todavía no disponible, falta `dataUpTo`, ventana mal formada o con `windowFrom` no anterior a `windowTo`, una fila fuera de la ventana (que es cerrada por la izquierda y abierta por la derecha) o con `bucketStart` que no cae en un límite de 15 minutos, dos filas con la misma clave, una fila con valores negativos, un tipo que no es `BIKE`, `SCOOTER` o `UNKNOWN` o campos que faltan, o más de 5000 filas. Si algo falla, no se escribe nada y la ventana anterior queda como estaba. |
 | `401 Unauthorized` | Falta el token o no es válido. |
 | `403 Forbidden` | El token no es de `ADMIN`. |
 

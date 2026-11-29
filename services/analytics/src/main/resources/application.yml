@@ -4,9 +4,20 @@ server:
 spring:
   application:
     name: analytics
+  datasource:
+    url: jdbc:postgresql://localhost:5432/analytics_db
+    username: ${DB_USER:urbanmove}
+    password: ${DB_PASSWORD:urbanmove}
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+urbanmove:
+  security:
+    # La clave de firma llega por variable de entorno (mínimo 32 caracteres). No se escribe aquí.
+    # Con ella se validan los tokens del dashboard y los de servicio de las Lambdas (ADR-006).
+    jwt-secret: ${URBANMOVE_JWT_SECRET:}
+    jwt-expiration-seconds: 3600
