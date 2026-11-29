@@ -33,6 +33,7 @@ variable "consumers" {
     "datalake-ingest",
     "maintenance-orders",
     "relocation-orders",
+    "maintenance-detection",
   ]
 }
 
@@ -83,6 +84,29 @@ variable "ingest_lambda_jar" {
   description = "Ruta del jar de la Lambda de ingesta. Si es null se usa lambdas/ingestion/target/ingestion-lambda.jar."
   type        = string
   default     = null
+}
+
+variable "deploy_detection_lambda" {
+  description = "true para crear la Lambda que detecta batería baja en los RideFinished y publica VehicleBatteryLow (ADR-011). Necesita el jar compilado."
+  type        = bool
+  default     = false
+}
+
+variable "detection_lambda_jar" {
+  description = "Ruta del jar de la Lambda de detección. Si es null se usa lambdas/detection/target/detection-lambda.jar."
+  type        = string
+  default     = null
+}
+
+variable "low_battery_threshold" {
+  description = "Porcentaje de batería por debajo del cual la Lambda de detección abre una orden de mantenimiento. Debe coincidir con LOW_BATTERY_THRESHOLD de availability."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.low_battery_threshold >= 0 && var.low_battery_threshold <= 100
+    error_message = "low_battery_threshold debe estar entre 0 y 100."
+  }
 }
 
 variable "lambda_aws_endpoint" {

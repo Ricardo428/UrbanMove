@@ -8,7 +8,7 @@ Define el bus de eventos (un topic SNS y una cola SQS con su dead-letter queue p
 | `providers.tf` | Proveedor de AWS. Con `use_localstack = true` apunta a LocalStack. |
 | `variables.tf` | Variables y valores por defecto. |
 | `main.tf` | Topic, colas, políticas, suscripciones y bucket. |
-| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), y Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`). |
+| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`) y Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`). |
 | `outputs.tf` | ARN del topic, URLs de colas y nombre del bucket. |
 | `localstack.tfvars` | Valores para el uso local. |
 
@@ -65,6 +65,24 @@ docker exec urbanmove-localstack awslocal s3 ls s3://urbanmove-datalake/raw/ --r
 Verás una clave como `raw/event_date=2026-11-14/event_type=UserRegistered/source=identity-service/<eventId>.json`. Los mensajes que la Lambda no puede guardar acaban, tras 3 intentos, en la cola `urbanmove-datalake-ingest-dlq`.
 
 Los eventos que ya estaban en la cola antes de crear la Lambda se procesan al desplegarla.
+
+### Lambda de detección de mantenimiento (opcional)
+
+La Lambda lee de la cola `urbanmove-maintenance-detection` los `RideFinished` (la suscripción filtra por `eventType`, así que no recibe otros eventos) y, si la batería quedó por debajo de `low_battery_threshold` (20 por defecto; si cambias `LOW_BATTERY_THRESHOLD` en compose, pasa el mismo valor con `-var low_battery_threshold=...` para que availability y la Lambda no discrepen), publica `VehicleBatteryLow` en el bus; `maintenance-orders` lo consume y abre la orden (ver [ADR-011](../../docs/adr-011-lambda-deteccion-mantenimiento.md)). No necesita secretos:
+
+```
+./mvnw package -pl lambdas/detection -am -DskipTests
+cd infra/terraform
+terraform apply -var-file=localstack.tfvars -var deploy_detection_lambda=true
+```
+
+La cola existe siempre (está en `consumers`); sin la Lambda, los `RideFinished` simplemente se acumulan en ella y se procesan al desplegarla. Para comprobarlo, termina un viaje con la batería por debajo del umbral y mira la orden:
+
+```
+docker logs urbanmove-maintenance-orders --since 3m | grep VehicleBatteryLow
+```
+
+Los mensajes que la Lambda no puede procesar acaban, tras 3 intentos, en `urbanmove-maintenance-detection-dlq`. Parar la Lambda (`-var deploy_detection_lambda=false`) es el fallo controlado del ADR-011: los viajes siguen terminando, pero no se abren órdenes hasta que vuelve.
 
 ## En AWS Academy
 

@@ -15,7 +15,13 @@ resource "aws_sqs_queue" "dlq" {
 # función (y AWS recomienda seis veces más). Las demás colas las lee un servicio y se quedan con el valor por defecto.
 locals {
   visibility_timeouts = {
-    "datalake-ingest" = 180
+    "datalake-ingest"       = 180
+    "maintenance-detection" = 180
+  }
+
+  # Colas que no reciben todos los eventos del bus, solo los de estos tipos (filtro sobre el atributo eventType).
+  subscription_filters = {
+    "maintenance-detection" = { eventType = ["RideFinished"] }
   }
 }
 
@@ -62,6 +68,9 @@ resource "aws_sns_topic_subscription" "subscription" {
 
   # El cuerpo del mensaje es el JSON del evento, sin el sobre de SNS.
   raw_message_delivery = true
+
+  # Sin filtro, la cola recibe todos los eventos.
+  filter_policy = contains(keys(local.subscription_filters), each.key) ? jsonencode(local.subscription_filters[each.key]) : null
 
   depends_on = [aws_sqs_queue_policy.allow_sns]
 }

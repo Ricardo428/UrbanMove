@@ -2,12 +2,12 @@
 # Lambda de expiración de reservas
 ############################
 
-# Solo se crean con deploy_expiration_lambda / deploy_ingest_lambda = true: necesitan el jar ya compilado
-# (./mvnw package -pl lambdas/expiration -am, ./mvnw package -pl lambdas/ingestion -am) y, la de expiración,
-# el secreto JWT.
+# Solo se crean con deploy_expiration_lambda / deploy_ingest_lambda / deploy_detection_lambda = true: necesitan
+# el jar ya compilado (./mvnw package -pl lambdas/<nombre> -am) y, la de expiración, el secreto JWT.
 locals {
   deploy_expiration = var.deploy_expiration_lambda ? 1 : 0
   deploy_ingest     = var.deploy_ingest_lambda ? 1 : 0
+  deploy_detection  = var.deploy_detection_lambda ? 1 : 0
 
   expiration_jar = coalesce(
     var.expiration_lambda_jar,
@@ -18,12 +18,17 @@ locals {
     var.ingest_lambda_jar,
     "${path.module}/../../lambdas/ingestion/target/ingestion-lambda.jar",
   )
+
+  detection_jar = coalesce(
+    var.detection_lambda_jar,
+    "${path.module}/../../lambdas/detection/target/detection-lambda.jar",
+  )
 }
 
 # En AWS Academy no se pueden crear roles: se usa el del laboratorio (LabRole).
 # LocalStack no comprueba el rol, así que le basta un ARN con el formato correcto.
 data "aws_iam_role" "lab" {
-  count = (var.deploy_expiration_lambda || var.deploy_ingest_lambda) && !var.use_localstack ? 1 : 0
+  count = (var.deploy_expiration_lambda || var.deploy_ingest_lambda || var.deploy_detection_lambda) && !var.use_localstack ? 1 : 0
   name  = var.lambda_role_name
 }
 
@@ -136,6 +141,55 @@ resource "aws_lambda_event_source_mapping" "ingest" {
     precondition {
       condition     = contains(var.consumers, "datalake-ingest")
       error_message = "consumers debe incluir datalake-ingest: es la cola que lee la Lambda de ingesta."
+    }
+  }
+}
+
+############################
+# Lambda de detección de mantenimiento (ADR-011)
+############################
+
+# Lee los RideFinished de la cola maintenance-detection y, si la batería quedó por debajo del umbral,
+# publica VehicleBatteryLow en el bus. maintenance-orders lo consume y abre la orden.
+resource "aws_lambda_function" "detection" {
+  count = local.deploy_detection
+
+  function_name    = "${var.name_prefix}-maintenance-detection"
+  role             = local.lambda_role_arn
+  runtime          = "java21"
+  handler          = "es.ulpgc.urbanmove.lambdas.detection.DetectionHandler::handleRequest"
+  filename         = local.detection_jar
+  source_code_hash = filebase64sha256(local.detection_jar)
+  timeout          = 30
+  memory_size      = 512
+
+  environment {
+    # SNS_ENDPOINT solo existe en local: en AWS la Lambda usa el SNS de verdad.
+    variables = merge(
+      {
+        TOPIC_ARN             = aws_sns_topic.event_bus.arn
+        LOW_BATTERY_THRESHOLD = tostring(var.low_battery_threshold)
+      },
+      var.lambda_aws_endpoint == null ? {} : { SNS_ENDPOINT = var.lambda_aws_endpoint },
+    )
+  }
+}
+
+# Igual que la de ingesta: lotes de 10 y ReportBatchItemFailures, para que solo se reentreguen (y acaben, tras
+# max_receive_count intentos, en la dead-letter queue) los mensajes que fallaron.
+resource "aws_lambda_event_source_mapping" "detection" {
+  count = local.deploy_detection
+
+  event_source_arn                   = aws_sqs_queue.queue["maintenance-detection"].arn
+  function_name                      = aws_lambda_function.detection[0].arn
+  batch_size                         = 10
+  maximum_batching_window_in_seconds = 5
+  function_response_types            = ["ReportBatchItemFailures"]
+
+  lifecycle {
+    precondition {
+      condition     = contains(var.consumers, "maintenance-detection")
+      error_message = "consumers debe incluir maintenance-detection: es la cola que lee la Lambda de detección."
     }
   }
 }

@@ -1,6 +1,6 @@
 # ADR 011: Detección de mantenimiento con una Lambda sobre SQS
 
-**Estado:** propuesta. Todavía sin implementar: este documento es el contrato que hay que acordar antes de programar `lambdas/detection`. Falta confirmar con el profesor que las Lambdas pueden estar escritas en Java (ver ADR-007).
+**Estado:** aceptada e implementada (`lambdas/detection` y su Terraform). Falta confirmar con el profesor que las Lambdas pueden estar escritas en Java (ver ADR-007).
 
 **Problema:**
 Cuando un recurso termina un viaje con poca batería tiene que acabar en una orden de mantenimiento. Hoy Availability ya lo deja en `LOW_BATTERY` al recibir `RideFinished` (`docs/states.md`), pero nadie emite `VehicleBatteryLow`, que es el evento que crea la orden en Órdenes Mantenimiento y llega a Historial y al Data Lake. Hay que decidir quién lo detecta, cómo se publica sin base de datos y qué pasa si el mensaje se repite o algo falla por el camino.
@@ -42,4 +42,4 @@ El enunciado pide detectar batería baja, avería o demasiados usos. Esta decisi
 *   *Para el flujo de fallo controlado (11.5):* parar la Lambda es un fallo de un componente no crítico muy visible. Los viajes siguen terminando, los eventos se acumulan en la cola, y al volver a arrancarla las órdenes aparecen sin intervención.
 *   *Negativas:* el umbral vive en dos sitios, la Lambda y Availability, y hay que cambiarlos juntos. Si se llegara a distinguir entre umbrales por tipo de recurso, la regla tendría que moverse a un único lugar.
 *   *Limitaciones:* sin FAULT ni USAGE, la Lambda cubre el mínimo del enunciado (una de las tres causas). LocalStack no valida permisos de IAM, así que un fallo de `sns:Publish` del rol solo aparecería en AWS Academy.
-*   *Pendiente de implementar:* el módulo `lambdas/detection` con sus tests, la cola y el `filter_policy` en `infra/terraform`, el bloque de la Lambda en `lambdas.tf` y el interruptor `deploy_detection_lambda`.
+*   *Implementación:* el módulo `lambdas/detection` (con sus tests), la cola `maintenance-detection` con su `filter_policy` y el bloque de la Lambda con el interruptor `deploy_detection_lambda` están en `infra/terraform`. El umbral se pasa con la variable `low_battery_threshold`; en local debe valer lo mismo que `LOW_BATTERY_THRESHOLD` de compose.

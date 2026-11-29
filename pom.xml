@@ -39,6 +39,7 @@
         <module>services/profiles</module>
         <module>services/analytics</module>
         <module>lambdas/expiration</module>
+        <module>lambdas/detection</module>
         <module>lambdas/ingestion</module>
         <module>lambdas/relocation</module>
     </modules>
