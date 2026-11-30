@@ -22,3 +22,8 @@ output "expiration_lambda_name" {
   description = "Nombre de la Lambda de expiración de reservas (vacío si no está desplegada)."
   value       = one(aws_lambda_function.expiration[*].function_name)
 }
+
+output "refinement_lambda_name" {
+  description = "Nombre de la Lambda de refinado del Data Lake (vacío si no está desplegada)."
+  value       = one(aws_lambda_function.refinement[*].function_name)
+}

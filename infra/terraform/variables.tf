@@ -114,3 +114,26 @@ variable "lambda_aws_endpoint" {
   type        = string
   default     = null
 }
+
+variable "deploy_refinement_lambda" {
+  description = "true para crear la Lambda que refina el Data Lake (raw a trusted y curated, ADR-013) y su programación cada minuto. Necesita el jar compilado."
+  type        = bool
+  default     = false
+}
+
+variable "refinement_lambda_jar" {
+  description = "Ruta del jar de la Lambda de refinado. Si es null se usa lambdas/refinement/target/refinement-lambda.jar."
+  type        = string
+  default     = null
+}
+
+variable "refinement_lookback_days" {
+  description = "Días hacia atrás (contando hoy) que reconstruye cada ejecución de la Lambda de refinado."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.refinement_lookback_days >= 1 && var.refinement_lookback_days <= 14 && floor(var.refinement_lookback_days) == var.refinement_lookback_days
+    error_message = "refinement_lookback_days debe ser un entero entre 1 y 14."
+  }
+}

@@ -1,0 +1,47 @@
+package es.ulpgc.urbanmove.lambdas.refinement;
+
+import es.ulpgc.urbanmove.events.EventEnvelope;
+import es.ulpgc.urbanmove.events.EventJson;
+import es.ulpgc.urbanmove.events.EventPayload;
+import es.ulpgc.urbanmove.events.EventType;
+import es.ulpgc.urbanmove.events.VehicleType;
+import es.ulpgc.urbanmove.events.payload.RideStarted;
+import es.ulpgc.urbanmove.events.payload.VehicleReserved;
+import java.time.Instant;
+import java.util.UUID;
+
+/** Eventos de prueba y su colocación en la capa raw, como la dejaría la Lambda de ingesta. */
+final class TestEvents {
+
+    private TestEvents() {
+    }
+
+    static EventEnvelope envelope(UUID id, Instant at, String source, EventPayload payload) {
+        EventType type = EventType.of(payload.getClass());
+        return new EventEnvelope(id, at, source, type.wireName(), type.version(), "c-test",
+                EventJson.mapper().valueToTree(payload));
+    }
+
+    static EventEnvelope reserved(String reservationId, String zoneId, VehicleType type, Instant at) {
+        return envelope(UUID.randomUUID(), at, "reservations",
+                new VehicleReserved(reservationId, "v-1", type, "u-1", zoneId, at.plusSeconds(600)));
+    }
+
+    static EventEnvelope started(String rideId, String reservationId, String zoneId, VehicleType type, Instant at) {
+        return envelope(UUID.randomUUID(), at, "rides",
+                new RideStarted(rideId, "v-1", type, "u-1", reservationId, zoneId, at));
+    }
+
+    /** Guarda el evento en raw, en la clave que le toca por su fecha (ADR-010). */
+    static String putRaw(InMemoryLakeStore store, EventEnvelope event) {
+        return putRaw(store, event, EventJson.write(event));
+    }
+
+    static String putRaw(InMemoryLakeStore store, EventEnvelope event, String json) {
+        String day = event.timestamp().toString().substring(0, 10);
+        String key = "raw/event_date=" + day + "/event_type=" + event.type() + "/source=" + event.source() + "/"
+                + event.eventId() + ".json";
+        store.write(key, json);
+        return key;
+    }
+}

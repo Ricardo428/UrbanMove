@@ -8,7 +8,7 @@ Define el bus de eventos (un topic SNS y una cola SQS con su dead-letter queue p
 | `providers.tf` | Proveedor de AWS. Con `use_localstack = true` apunta a LocalStack. |
 | `variables.tf` | Variables y valores por defecto. |
 | `main.tf` | Topic, colas, políticas, suscripciones y bucket. |
-| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`) y Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`). |
+| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`) Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`) y Lambda de refinado del Data Lake con su programación en EventBridge (solo con `deploy_refinement_lambda = true`). |
 | `outputs.tf` | ARN del topic, URLs de colas y nombre del bucket. |
 | `localstack.tfvars` | Valores para el uso local. |
 
@@ -83,6 +83,29 @@ docker logs urbanmove-maintenance-orders --since 3m | grep VehicleBatteryLow
 ```
 
 Los mensajes que la Lambda no puede procesar acaban, tras 3 intentos, en `urbanmove-maintenance-detection-dlq`. Parar la Lambda (`-var deploy_detection_lambda=false`) es el fallo controlado del ADR-011: los viajes siguen terminando, pero no se abren órdenes hasta que vuelve.
+
+### Lambda de refinado del Data Lake (opcional)
+
+EventBridge la ejecuta cada minuto. Lee la capa `raw/`, la valida y deduplica en `trusted/` y construye en `curated/` los hechos de demanda (ver [ADR-013](../../docs/adr-013-capas-data-lake-y-data-marts.md)). Cada ejecución reconstruye los últimos `refinement_lookback_days` días (2 por defecto: ayer y hoy), de modo que repetirla deja el mismo resultado y un evento que llega tarde entra en la ejecución siguiente. No necesita secretos:
+
+```
+./mvnw package -pl lambdas/refinement -am -DskipTests
+cd infra/terraform
+terraform apply -var-file=localstack.tfvars -var deploy_ingest_lambda=true -var deploy_refinement_lambda=true
+```
+
+Para comprobarlo, genera algún viaje o reserva y mira el lago pasado un minuto:
+
+```
+docker exec urbanmove-localstack awslocal s3 ls s3://urbanmove-datalake/trusted/ --recursive
+docker exec urbanmove-localstack awslocal s3 ls s3://urbanmove-datalake/curated/ --recursive
+```
+
+Los eventos que no pasan la validación no se pierden: se listan con su motivo en `quarantine/event_date=AAAA-MM-DD/rejected.jsonl`. Para recalcular un periodo concreto (por ejemplo, tras cambiar una regla) se invoca la función a mano con un rango de hasta 31 días:
+
+```
+docker exec urbanmove-localstack awslocal lambda invoke --function-name urbanmove-datalake-refinement --cli-binary-format raw-in-base64-out --payload '{"fromDate":"2026-11-20","toDate":"2026-11-29"}' /tmp/out.json
+```
 
 ## En AWS Academy
 

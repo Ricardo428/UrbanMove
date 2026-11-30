@@ -2,12 +2,13 @@
 # Lambda de expiración de reservas
 ############################
 
-# Solo se crean con deploy_expiration_lambda / deploy_ingest_lambda / deploy_detection_lambda = true: necesitan
+# Solo se crean con deploy_expiration_lambda / deploy_ingest_lambda / deploy_detection_lambda / deploy_refinement_lambda = true: necesitan
 # el jar ya compilado (./mvnw package -pl lambdas/<nombre> -am) y, la de expiración, el secreto JWT.
 locals {
   deploy_expiration = var.deploy_expiration_lambda ? 1 : 0
   deploy_ingest     = var.deploy_ingest_lambda ? 1 : 0
   deploy_detection  = var.deploy_detection_lambda ? 1 : 0
+  deploy_refinement = var.deploy_refinement_lambda ? 1 : 0
 
   expiration_jar = coalesce(
     var.expiration_lambda_jar,
@@ -23,12 +24,17 @@ locals {
     var.detection_lambda_jar,
     "${path.module}/../../lambdas/detection/target/detection-lambda.jar",
   )
+
+  refinement_jar = coalesce(
+    var.refinement_lambda_jar,
+    "${path.module}/../../lambdas/refinement/target/refinement-lambda.jar",
+  )
 }
 
 # En AWS Academy no se pueden crear roles: se usa el del laboratorio (LabRole).
 # LocalStack no comprueba el rol, así que le basta un ARN con el formato correcto.
 data "aws_iam_role" "lab" {
-  count = (var.deploy_expiration_lambda || var.deploy_ingest_lambda || var.deploy_detection_lambda) && !var.use_localstack ? 1 : 0
+  count = (var.deploy_expiration_lambda || var.deploy_ingest_lambda || var.deploy_detection_lambda || var.deploy_refinement_lambda) && !var.use_localstack ? 1 : 0
   name  = var.lambda_role_name
 }
 
@@ -192,4 +198,68 @@ resource "aws_lambda_event_source_mapping" "detection" {
       error_message = "consumers debe incluir maintenance-detection: es la cola que lee la Lambda de detección."
     }
   }
+}
+
+############################
+# Lambda de refinado del Data Lake (ADR-013)
+############################
+
+# Reconstruye las capas trusted y curated a partir de raw. Es idempotente, así que basta con ejecutarla cada
+# minuto sobre los últimos días; también se puede invocar a mano para recalcular un periodo:
+#   aws lambda invoke --function-name <prefijo>-datalake-refinement --payload '{"fromDate":"2026-11-20"}' out.json
+resource "aws_lambda_function" "refinement" {
+  count = local.deploy_refinement
+
+  function_name    = "${var.name_prefix}-datalake-refinement"
+  role             = local.lambda_role_arn
+  runtime          = "java21"
+  handler          = "es.ulpgc.urbanmove.lambdas.refinement.RefinementHandler::handleRequest"
+  filename         = local.refinement_jar
+  source_code_hash = filebase64sha256(local.refinement_jar)
+  # Lee y reescribe los ficheros de varios días: más tiempo y memoria que las Lambdas de un solo evento.
+  timeout     = 120
+  memory_size = 1024
+
+  environment {
+    variables = merge(
+      {
+        DATALAKE_BUCKET          = aws_s3_bucket.data_lake.bucket
+        REFINEMENT_LOOKBACK_DAYS = tostring(var.refinement_lookback_days)
+      },
+      var.lambda_aws_endpoint == null ? {} : { DATALAKE_ENDPOINT = var.lambda_aws_endpoint },
+    )
+  }
+}
+
+resource "aws_cloudwatch_event_rule" "refinement_schedule" {
+  count = local.deploy_refinement
+
+  name                = "${var.name_prefix}-refinement-schedule"
+  description         = "Ejecuta la Lambda de refinado del Data Lake cada minuto."
+  schedule_expression = "rate(1 minute)"
+}
+
+resource "aws_cloudwatch_event_target" "refinement" {
+  count = local.deploy_refinement
+
+  rule = aws_cloudwatch_event_rule.refinement_schedule[0].name
+  arn  = aws_lambda_function.refinement[0].arn
+}
+
+resource "aws_lambda_permission" "allow_eventbridge_refinement" {
+  count = local.deploy_refinement
+
+  statement_id  = "AllowExecutionFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.refinement[0].function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.refinement_schedule[0].arn
+}
+
+# Sin reintentos: la ejecución del minuto siguiente reconstruye lo mismo, y repetir solo duplicaría el error.
+resource "aws_lambda_function_event_invoke_config" "refinement" {
+  count = local.deploy_refinement
+
+  function_name          = aws_lambda_function.refinement[0].function_name
+  maximum_retry_attempts = 0
 }

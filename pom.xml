@@ -42,5 +42,6 @@
         <module>lambdas/detection</module>
         <module>lambdas/ingestion</module>
         <module>lambdas/relocation</module>
+        <module>lambdas/refinement</module>
     </modules>
 </project>
