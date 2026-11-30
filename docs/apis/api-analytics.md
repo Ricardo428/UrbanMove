@@ -107,7 +107,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 
 ## 3. Viajes
 **Endpoint:** `GET /api/v1/analytics/rides` (fuente: `mart_rides`; granularidad por defecto `hour`, mínima `hour`) \
-**Descripción:** Viajes terminados por franja, zona de origen y de destino y tipo, con duración y coste. Responde a "orígenes y destinos más frecuentes" y "duración media". Con `groupBy=route` devuelve, en lugar de franjas, los pares origen-destino ordenados por número de viajes (`limit`, por defecto 10, máximo 50).
+**Descripción:** Viajes terminados por hora de fin, zona de origen y de destino y tipo, con duración y coste. Responde a "orígenes y destinos más frecuentes" y "duración media". Acepta los parámetros comunes, con estas particularidades: `zoneId` filtra por zona de **origen**, `granularity` es `hour` (por defecto) o `day`, y los viajes cuyo inicio no llevaba `vehicleType` salen con tipo `UNKNOWN`. Con `groupBy=route` devuelve, en lugar de franjas, los pares origen-destino ordenados por número de viajes (`limit`, por defecto 10, máximo 50; solo se admite con `groupBy=route`).
 
 **Respuesta Exitosa (200 OK):**
 ```json
@@ -115,10 +115,12 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
   "dataAsOf": "2026-10-13T16:04:12Z",
   "granularity": "hour",
   "rows": [
-    { "bucketStart": "2026-10-13T11:00:00Z", "originZoneId": "zone-centro", "destinationZoneId": "zone-norte", "vehicleType": "SCOOTER", "rides": 5, "avgDurationMinutes": 27.4, "totalCost": 21.5 }
+    { "bucketStart": "2026-10-13T11:00:00Z", "originZoneId": "zone-centro", "destinationZoneId": "zone-norte", "vehicleType": "SCOOTER", "rides": 5, "avgDurationMinutes": 27.4, "totalCost": 21.50 }
   ]
 }
 ```
+
+`avgDurationMinutes` (con un decimal) se calcula al consultar a partir de la suma de duraciones. Con `groupBy=route` la respuesta cambia a `{ "dataAsOf", "dataUpTo", "groupBy": "route", "rows": [ { "originZoneId", "destinationZoneId", "rides", "avgDurationMinutes", "totalCost" } ] }`, sumando todas las horas y tipos del intervalo (si se filtra por `vehicleType`, solo ese tipo).
 
 **Evento emitido:** ninguno.
 
@@ -257,7 +259,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 }
 ```
 
-Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. En esta versión solo está disponible `demand`; los demás marts responden `400` hasta que se implementen.
+Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. En esta versión están disponibles `demand` y `rides`; los demás marts responden `400` hasta que se implementen. Las filas de `rides` llevan `bucketStart` (alineado a la hora), `originZoneId`, `destinationZoneId`, `vehicleType`, `rides`, `totalDurationMinutes` y `totalCost` (como mucho dos decimales).
 
 **Respuesta Exitosa (200 OK):**
 ```json
@@ -268,7 +270,7 @@ Cada fila lleva las columnas del mart (las de su consulta sin los campos calcula
 
 | Código | Cuándo |
 | :--- | :--- |
-| `400 Bad Request` | `{mart}` desconocido o todavía no disponible, falta `dataUpTo`, ventana mal formada o con `windowFrom` no anterior a `windowTo`, una fila fuera de la ventana (que es cerrada por la izquierda y abierta por la derecha) o con `bucketStart` que no cae en un límite de 15 minutos, dos filas con la misma clave, una fila con valores negativos, un tipo que no es `BIKE`, `SCOOTER` o `UNKNOWN` o campos que faltan, o más de 5000 filas. Si algo falla, no se escribe nada y la ventana anterior queda como estaba. |
+| `400 Bad Request` | `{mart}` desconocido o todavía no disponible, falta `dataUpTo`, ventana mal formada o con `windowFrom` no anterior a `windowTo`, una fila fuera de la ventana (que es cerrada por la izquierda y abierta por la derecha) o con `bucketStart` que no cae en un límite de franja (15 minutos en `demand`, una hora en `rides`), dos filas con la misma clave, una fila con valores negativos, un tipo que no es `BIKE`, `SCOOTER` o `UNKNOWN` o campos que faltan, o más de 5000 filas. Si algo falla, no se escribe nada y la ventana anterior queda como estaba. |
 | `401 Unauthorized` | Falta el token o no es válido. |
 | `403 Forbidden` | El token no es de `ADMIN`. |
 

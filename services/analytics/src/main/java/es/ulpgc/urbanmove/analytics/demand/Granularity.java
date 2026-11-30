@@ -3,7 +3,7 @@ package es.ulpgc.urbanmove.analytics.demand;
 import java.util.Optional;
 
 /** Cómo se agrupan en el tiempo las filas de la serie. Se agrupa en UTC, sea cual sea la zona horaria de la base. */
-enum Granularity {
+public enum Granularity {
     QUARTER_HOUR("15m", "bucket_start"),
     HOUR("hour", "date_trunc('hour', bucket_start AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"),
     DAY("day", "date_trunc('day', bucket_start AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'");
@@ -16,15 +16,15 @@ enum Granularity {
         this.bucketSql = bucketSql;
     }
 
-    String wireName() {
+    public String wireName() {
         return wireName;
     }
 
-    String bucketSql() {
+    public String bucketSql() {
         return bucketSql;
     }
 
-    static Optional<Granularity> parse(String text) {
+    public static Optional<Granularity> parse(String text) {
         for (Granularity granularity : values()) {
             if (granularity.wireName.equals(text)) {
                 return Optional.of(granularity);
