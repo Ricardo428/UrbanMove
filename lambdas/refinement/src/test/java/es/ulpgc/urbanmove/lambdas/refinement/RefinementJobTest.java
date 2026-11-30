@@ -89,7 +89,8 @@ class RefinementJobTest {
         job.run(NOV_20, log::add);
 
         assertThat(store.keys("curated/domain=")).containsExactly(REQUESTS);
-        assertThat(store.keys("trusted/")).hasSize(1);
+        // El día anterior se refina como contexto (para unir eventos que cruzan la medianoche), pero no entra en curated.
+        assertThat(store.keys("trusted/")).hasSize(2);
         assertThat(rows(REQUESTS)).hasSize(1);
     }
 

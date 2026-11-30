@@ -66,7 +66,7 @@ final class DemandDomain implements CuratedDomain {
         return new Fact(request.event().timestamp().atZone(ZoneOffset.UTC).toLocalDate(), node.toString());
     }
 
-    private static String typeName(Enum<?> vehicleType) {
+    static String typeName(Enum<?> vehicleType) {
         return vehicleType == null ? UNKNOWN_TYPE : vehicleType.name();
     }
 

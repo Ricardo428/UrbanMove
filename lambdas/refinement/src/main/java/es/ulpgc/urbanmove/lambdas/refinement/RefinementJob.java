@@ -42,22 +42,23 @@ public final class RefinementJob {
 
     /** Los dominios de curated que hay hoy. Cada mart nuevo añade el suyo aquí. */
     static List<CuratedDomain> defaultDomains() {
-        return List.of(new DemandDomain());
+        return List.of(new DemandDomain(), new RidesDomain());
     }
 
     public Result run(DayRange window, Consumer<String> log) {
         // El instante en que empieza a leer raw: lo que llegó después no está en esta ejecución, así que es el
         // "datos hasta" más prudente que se puede declarar.
         Instant startedAt = clock.instant();
-        TrustedStage.Result trusted = new TrustedStage(store).run(window.days(), log);
-
-        // Algunos dominios juntan eventos de días distintos (un viaje que cruza la medianoche): leen también el día
-        // anterior a la ventana, pero solo escriben los días de la ventana.
-        Set<EventType> needed = EnumSet.noneOf(EventType.class);
-        domains.forEach(domain -> needed.addAll(domain.reads()));
+        // Algunos dominios juntan eventos de días distintos (un viaje que cruza la medianoche): necesitan también el
+        // día anterior a la ventana. Se refina ese día igual que los de la ventana (no depende de que una ejecución
+        // anterior lo hiciera), pero curated solo se escribe para los días de la ventana.
         List<LocalDate> readDays = new ArrayList<>();
         readDays.add(window.from().minusDays(1));
         readDays.addAll(window.days());
+        TrustedStage.Result trusted = new TrustedStage(store).run(readDays, log);
+
+        Set<EventType> needed = EnumSet.noneOf(EventType.class);
+        domains.forEach(domain -> needed.addAll(domain.reads()));
         TrustedView view = TrustedView.load(store, readDays, needed);
 
         int files = 0;

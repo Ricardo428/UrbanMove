@@ -5,8 +5,10 @@ import es.ulpgc.urbanmove.events.EventJson;
 import es.ulpgc.urbanmove.events.EventPayload;
 import es.ulpgc.urbanmove.events.EventType;
 import es.ulpgc.urbanmove.events.VehicleType;
+import es.ulpgc.urbanmove.events.payload.RideFinished;
 import es.ulpgc.urbanmove.events.payload.RideStarted;
 import es.ulpgc.urbanmove.events.payload.VehicleReserved;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -30,6 +32,12 @@ final class TestEvents {
     static EventEnvelope started(String rideId, String reservationId, String zoneId, VehicleType type, Instant at) {
         return envelope(UUID.randomUUID(), at, "rides",
                 new RideStarted(rideId, "v-1", type, "u-1", reservationId, zoneId, at));
+    }
+
+    static EventEnvelope finished(String rideId, String originZoneId, String destinationZoneId, Instant at,
+            int durationMinutes, String cost) {
+        return envelope(UUID.randomUUID(), at, "rides", new RideFinished(rideId, "v-1", "u-1", originZoneId,
+                destinationZoneId, at, durationMinutes, new BigDecimal(cost), 80));
     }
 
     /** Guarda el evento en raw, en la clave que le toca por su fecha (ADR-010). */

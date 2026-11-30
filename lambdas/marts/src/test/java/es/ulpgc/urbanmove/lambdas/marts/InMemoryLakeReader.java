@@ -31,6 +31,17 @@ final class InMemoryLakeReader implements LakeReader {
         objects.merge(key, line, String::concat);
     }
 
+    /** Añade un viaje terminado al fichero de su día, como lo deja la Lambda de refinado. */
+    void addRide(String day, String rideId, String origin, String destination, String vehicleType, String endTime,
+            int durationMinutes, String cost) {
+        String key = "curated/domain=rides/event_date=" + day + "/finished.jsonl";
+        String line = "{\"rideId\":\"" + rideId + "\",\"originZoneId\":\"" + origin
+                + "\",\"destinationZoneId\":\"" + destination + "\",\"vehicleType\":\"" + vehicleType
+                + "\",\"endTime\":\"" + endTime + "\",\"durationMinutes\":" + durationMinutes + ",\"cost\":\""
+                + cost + "\"}\n";
+        objects.merge(key, line, String::concat);
+    }
+
     void setWatermark(String refinedUpTo) {
         objects.put("curated/_meta/refinement.json", "{\"refinedUpTo\":\"" + refinedUpTo + "\"}\n");
     }

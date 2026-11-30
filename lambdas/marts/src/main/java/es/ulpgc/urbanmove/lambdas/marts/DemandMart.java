@@ -1,9 +1,7 @@
 package es.ulpgc.urbanmove.lambdas.marts;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -41,78 +39,41 @@ final class DemandMart implements Mart {
 
         Map<Key, int[]> counts = new TreeMap<>();
         int ignored = 0;
-        for (LocalDate day = windowFrom.atZone(ZoneOffset.UTC).toLocalDate(); !day.isAfter(today); day = day.plusDays(1)) {
-            for (String key : lake.list(LakeKeys.curatedDay("demand", day))) {
-                for (String line : lake.read(key).split("\n")) {
-                    if (line.isBlank()) {
-                        continue;
-                    }
-                    JsonNode fact = parse(line, key);
-                    Instant at = Instant.parse(text(fact, "at", key));
-                    if (at.isBefore(windowFrom) || !at.isBefore(windowTo)) {
-                        ignored++;
-                        continue;
-                    }
-                    String type = text(fact, "vehicleType", key);
-                    if (!TYPES.contains(type)) {
-                        throw new IllegalStateException("Tipo de vehículo desconocido en " + key + ": " + type);
-                    }
-                    int[] cell = counts.computeIfAbsent(new Key(bucketStart(at), text(fact, "zoneId", key), type),
-                            k -> new int[2]);
-                    switch (text(fact, "kind", key)) {
-                        case "RESERVATION" -> cell[0]++;
-                        case "RIDE" -> cell[1]++;
-                        default -> throw new IllegalStateException("Hecho de demanda con kind desconocido en " + key);
-                    }
-                }
+        for (CuratedFacts.Fact fact : CuratedFacts.read(lake, "demand", windowFrom.atZone(ZoneOffset.UTC).toLocalDate(),
+                today)) {
+            Instant at = fact.instant("at");
+            if (at.isBefore(windowFrom) || !at.isBefore(windowTo)) {
+                ignored++;
+                continue;
+            }
+            String type = fact.text("vehicleType");
+            if (!TYPES.contains(type)) {
+                throw new IllegalStateException("Tipo de vehículo desconocido en " + fact.key() + ": " + type);
+            }
+            int[] cell = counts.computeIfAbsent(new Key(bucketStart(at), fact.text("zoneId"), type), k -> new int[2]);
+            switch (fact.text("kind")) {
+                case "RESERVATION" -> cell[0]++;
+                case "RIDE" -> cell[1]++;
+                default -> throw new IllegalStateException("Hecho de demanda con kind desconocido en " + fact.key());
             }
         }
 
-        List<Map.Entry<Key, int[]>> cells = new ArrayList<>(counts.entrySet());
-        // Un PUT admite 5000 filas. Si hubiera más, se dejan fuera las franjas más antiguas, que ya se escribieron en
-        // ejecuciones anteriores y no cambian; la ventana se acorta para no borrarlas.
-        int first = 0;
-        while (cells.size() - first > MAX_ROWS) {
-            Instant oldest = cells.get(first).getKey().bucket();
-            while (first < cells.size() && cells.get(first).getKey().bucket().equals(oldest)) {
-                first++;
-            }
-        }
-        if (first > 0 && first < cells.size()) {
-            windowFrom = cells.get(first).getKey().bucket();
-        }
-        List<ObjectNode> rows = new ArrayList<>();
-        for (Map.Entry<Key, int[]> cell : cells.subList(first, cells.size())) {
+        List<MartPayload.Row> rows = new ArrayList<>();
+        for (Map.Entry<Key, int[]> cell : counts.entrySet()) {
             ObjectNode row = JSON.createObjectNode();
             row.put("bucketStart", cell.getKey().bucket().toString());
             row.put("zoneId", cell.getKey().zoneId());
             row.put("vehicleType", cell.getKey().vehicleType());
             row.put("reservations", cell.getValue()[0]);
             row.put("ridesWithoutReservation", cell.getValue()[1]);
-            rows.add(row);
+            rows.add(new MartPayload.Row(cell.getKey().bucket(), row));
         }
-        return new MartPayload(windowFrom, windowTo, rows, ignored);
+        return MartPayload.of(windowFrom, windowTo, rows, ignored, MAX_ROWS);
     }
 
     static Instant bucketStart(Instant at) {
         long bucket = Duration.ofMinutes(BUCKET_MINUTES).toSeconds();
         return Instant.ofEpochSecond(Math.floorDiv(at.getEpochSecond(), bucket) * bucket);
-    }
-
-    private static JsonNode parse(String line, String key) {
-        try {
-            return JSON.readTree(line);
-        } catch (IOException e) {
-            throw new IllegalStateException("Línea que no es JSON en " + key, e);
-        }
-    }
-
-    private static String text(JsonNode fact, String field, String key) {
-        JsonNode value = fact.get(field);
-        if (value == null || value.isNull() || value.asText().isBlank()) {
-            throw new IllegalStateException("Falta " + field + " en un hecho de " + key);
-        }
-        return value.asText();
     }
 
     /** Orden por franja, zona y tipo: el mismo curated da siempre las mismas filas en el mismo orden. */
