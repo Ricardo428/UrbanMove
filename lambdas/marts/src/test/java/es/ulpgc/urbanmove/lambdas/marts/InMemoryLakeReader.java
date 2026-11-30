@@ -1,0 +1,37 @@
+package es.ulpgc.urbanmove.lambdas.marts;
+
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** Un Data Lake en memoria para probar sin S3. */
+final class InMemoryLakeReader implements LakeReader {
+
+    final Map<String, String> objects = new TreeMap<>();
+
+    @Override
+    public List<String> list(String prefix) {
+        return objects.keySet().stream().filter(key -> key.startsWith(prefix)).toList();
+    }
+
+    @Override
+    public String read(String key) {
+        String content = objects.get(key);
+        if (content == null) {
+            throw new IllegalStateException("No existe " + key);
+        }
+        return content;
+    }
+
+    /** Añade un hecho de demanda al fichero de su día, como lo deja la Lambda de refinado. */
+    void addDemand(String day, String requestId, String kind, String zoneId, String vehicleType, String at) {
+        String key = "curated/domain=demand/event_date=" + day + "/requests.jsonl";
+        String line = "{\"requestId\":\"" + requestId + "\",\"kind\":\"" + kind + "\",\"zoneId\":\"" + zoneId
+                + "\",\"vehicleType\":\"" + vehicleType + "\",\"at\":\"" + at + "\"}\n";
+        objects.merge(key, line, String::concat);
+    }
+
+    void setWatermark(String refinedUpTo) {
+        objects.put("curated/_meta/refinement.json", "{\"refinedUpTo\":\"" + refinedUpTo + "\"}\n");
+    }
+}

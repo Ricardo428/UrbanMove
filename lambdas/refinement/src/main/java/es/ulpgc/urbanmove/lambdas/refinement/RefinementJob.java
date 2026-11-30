@@ -1,7 +1,10 @@
 package es.ulpgc.urbanmove.lambdas.refinement;
 
 import es.ulpgc.urbanmove.events.EventType;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -29,10 +32,12 @@ public final class RefinementJob {
 
     private final LakeStore store;
     private final List<CuratedDomain> domains;
+    private final Clock clock;
 
-    RefinementJob(LakeStore store, List<CuratedDomain> domains) {
+    RefinementJob(LakeStore store, List<CuratedDomain> domains, Clock clock) {
         this.store = store;
         this.domains = domains;
+        this.clock = clock;
     }
 
     /** Los dominios de curated que hay hoy. Cada mart nuevo añade el suyo aquí. */
@@ -41,6 +46,9 @@ public final class RefinementJob {
     }
 
     public Result run(DayRange window, Consumer<String> log) {
+        // El instante en que empieza a leer raw: lo que llegó después no está en esta ejecución, así que es el
+        // "datos hasta" más prudente que se puede declarar.
+        Instant startedAt = clock.instant();
         TrustedStage.Result trusted = new TrustedStage(store).run(window.days(), log);
 
         // Algunos dominios juntan eventos de días distintos (un viaje que cruza la medianoche): leen también el día
@@ -70,8 +78,24 @@ public final class RefinementJob {
             log.accept("curated " + domain.name() + ": " + byDay.values().stream().mapToInt(List::size).sum()
                     + " filas en " + byDay.size() + " días");
         }
+        writeWatermark(window, startedAt);
         Result result = new Result(trusted.accepted(), trusted.duplicates(), trusted.rejected(), files, rows);
         log.accept(result.summary());
         return result;
+    }
+
+    /**
+     * Deja dicho hasta cuándo ha leído el lago esta ejecución. Solo si la ventana llega a hoy: recalcular un periodo
+     * antiguo a mano no debe hacer creer a los marts que el lago está al día, ni al revés. Si el refinado deja de
+     * ejecutarse, la marca se queda quieta y los marts (y quien los consulte) lo ven en dataUpTo.
+     */
+    private void writeWatermark(DayRange window, Instant startedAt) {
+        LocalDate today = startedAt.atZone(ZoneOffset.UTC).toLocalDate();
+        if (window.to().isBefore(today)) {
+            return;
+        }
+        store.write(LakeKeys.refinementWatermark(),
+                "{\"refinedUpTo\":\"" + startedAt + "\",\"fromDate\":\"" + window.from() + "\",\"toDate\":\""
+                        + window.to() + "\"}\n");
     }
 }

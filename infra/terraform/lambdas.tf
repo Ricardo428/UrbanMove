@@ -2,13 +2,14 @@
 # Lambda de expiración de reservas
 ############################
 
-# Solo se crean con deploy_expiration_lambda / deploy_ingest_lambda / deploy_detection_lambda / deploy_refinement_lambda = true: necesitan
+# Solo se crean con deploy_expiration_lambda / deploy_ingest_lambda / deploy_detection_lambda / deploy_refinement_lambda / deploy_marts_lambda = true: necesitan
 # el jar ya compilado (./mvnw package -pl lambdas/<nombre> -am) y, la de expiración, el secreto JWT.
 locals {
   deploy_expiration = var.deploy_expiration_lambda ? 1 : 0
   deploy_ingest     = var.deploy_ingest_lambda ? 1 : 0
   deploy_detection  = var.deploy_detection_lambda ? 1 : 0
   deploy_refinement = var.deploy_refinement_lambda ? 1 : 0
+  deploy_marts      = var.deploy_marts_lambda ? 1 : 0
 
   expiration_jar = coalesce(
     var.expiration_lambda_jar,
@@ -29,12 +30,17 @@ locals {
     var.refinement_lambda_jar,
     "${path.module}/../../lambdas/refinement/target/refinement-lambda.jar",
   )
+
+  marts_jar = coalesce(
+    var.marts_lambda_jar,
+    "${path.module}/../../lambdas/marts/target/marts-lambda.jar",
+  )
 }
 
 # En AWS Academy no se pueden crear roles: se usa el del laboratorio (LabRole).
 # LocalStack no comprueba el rol, así que le basta un ARN con el formato correcto.
 data "aws_iam_role" "lab" {
-  count = (var.deploy_expiration_lambda || var.deploy_ingest_lambda || var.deploy_detection_lambda || var.deploy_refinement_lambda) && !var.use_localstack ? 1 : 0
+  count = (var.deploy_expiration_lambda || var.deploy_ingest_lambda || var.deploy_detection_lambda || var.deploy_refinement_lambda || var.deploy_marts_lambda) && !var.use_localstack ? 1 : 0
   name  = var.lambda_role_name
 }
 
@@ -261,5 +267,77 @@ resource "aws_lambda_function_event_invoke_config" "refinement" {
   count = local.deploy_refinement
 
   function_name          = aws_lambda_function.refinement[0].function_name
+  maximum_retry_attempts = 0
+}
+
+############################
+# Lambda de data marts (ADR-013)
+############################
+
+# Lee la capa curated y escribe los marts en Analytics con PUT /api/v1/analytics/marts/{mart}. No toca la base de
+# datos de Analytics: firma un token de servicio con el secreto JWT (ADR-006), como la Lambda de expiración. El
+# dataUpTo de cada ventana es la marca que deja la Lambda de refinado, así que sin ella no escribe nada.
+resource "aws_lambda_function" "marts" {
+  count = local.deploy_marts
+
+  function_name    = "${var.name_prefix}-datalake-marts"
+  role             = local.lambda_role_arn
+  runtime          = "java21"
+  handler          = "es.ulpgc.urbanmove.lambdas.marts.MartsHandler::handleRequest"
+  filename         = local.marts_jar
+  source_code_hash = filebase64sha256(local.marts_jar)
+  timeout          = 60
+  memory_size      = 512
+
+  environment {
+    variables = merge(
+      {
+        DATALAKE_BUCKET      = aws_s3_bucket.data_lake.bucket
+        ANALYTICS_URL        = var.analytics_url
+        URBANMOVE_JWT_SECRET = var.jwt_secret
+        MARTS_LOOKBACK_DAYS  = tostring(var.marts_lookback_days)
+      },
+      var.lambda_aws_endpoint == null ? {} : { DATALAKE_ENDPOINT = var.lambda_aws_endpoint },
+    )
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.jwt_secret != null && length(var.jwt_secret) >= 32
+      error_message = "Define jwt_secret con el mismo valor que JWT_SECRET (al menos 32 caracteres): -var jwt_secret=... o TF_VAR_jwt_secret."
+    }
+  }
+}
+
+resource "aws_cloudwatch_event_rule" "marts_schedule" {
+  count = local.deploy_marts
+
+  name                = "${var.name_prefix}-marts-schedule"
+  description         = "Ejecuta la Lambda de data marts cada minuto."
+  schedule_expression = "rate(1 minute)"
+}
+
+resource "aws_cloudwatch_event_target" "marts" {
+  count = local.deploy_marts
+
+  rule = aws_cloudwatch_event_rule.marts_schedule[0].name
+  arn  = aws_lambda_function.marts[0].arn
+}
+
+resource "aws_lambda_permission" "allow_eventbridge_marts" {
+  count = local.deploy_marts
+
+  statement_id  = "AllowExecutionFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.marts[0].function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.marts_schedule[0].arn
+}
+
+# Sin reintentos: la ejecución del minuto siguiente reescribe la misma ventana.
+resource "aws_lambda_function_event_invoke_config" "marts" {
+  count = local.deploy_marts
+
+  function_name          = aws_lambda_function.marts[0].function_name
   maximum_retry_attempts = 0
 }

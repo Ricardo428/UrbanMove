@@ -36,7 +36,7 @@ public class RefinementHandler implements RequestHandler<Map<String, Object>, St
     @Override
     public String handleRequest(Map<String, Object> event, Context context) {
         DayRange range = DayRange.of(event, clock, lookbackDays);
-        RefinementJob job = new RefinementJob(store.get(), RefinementJob.defaultDomains());
+        RefinementJob job = new RefinementJob(store.get(), RefinementJob.defaultDomains(), clock);
         return job.run(range, message -> context.getLogger().log(message + "\n")).summary();
     }
 

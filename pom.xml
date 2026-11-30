@@ -43,5 +43,6 @@
         <module>lambdas/ingestion</module>
         <module>lambdas/relocation</module>
         <module>lambdas/refinement</module>
+        <module>lambdas/marts</module>
     </modules>
 </project>

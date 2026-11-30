@@ -38,4 +38,12 @@ final class LakeKeys {
     static String curatedFile(String domain, LocalDate day, String fileName) {
         return "curated/domain=" + domain + "/event_date=" + day + "/" + fileName;
     }
+
+    /**
+     * Marca de la última ejecución completa sobre los días recientes: de ahí sale el {@code dataUpTo} de los marts.
+     * La Lambda de marts la lee con esta misma clave (lambdas/marts, LakeKeys): si cambia, cambian las dos.
+     */
+    static String refinementWatermark() {
+        return "curated/_meta/refinement.json";
+    }
 }

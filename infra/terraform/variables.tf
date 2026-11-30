@@ -137,3 +137,32 @@ variable "refinement_lookback_days" {
     error_message = "refinement_lookback_days debe ser un entero entre 1 y 14."
   }
 }
+
+variable "deploy_marts_lambda" {
+  description = "true para crear la Lambda que construye los data marts de Analytics a partir de curated (ADR-013) y su programación cada minuto. Necesita el jar compilado, jwt_secret y la Lambda de refinado funcionando."
+  type        = bool
+  default     = false
+}
+
+variable "marts_lambda_jar" {
+  description = "Ruta del jar de la Lambda de marts. Si es null se usa lambdas/marts/target/marts-lambda.jar."
+  type        = string
+  default     = null
+}
+
+variable "marts_lookback_days" {
+  description = "Días hacia atrás (contando hoy) que reconstruye cada ejecución de la Lambda de marts."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.marts_lookback_days >= 1 && var.marts_lookback_days <= 14 && floor(var.marts_lookback_days) == var.marts_lookback_days
+    error_message = "marts_lookback_days debe ser un entero entre 1 y 14."
+  }
+}
+
+variable "analytics_url" {
+  description = "URL desde la que las Lambdas llaman a analytics. El valor por defecto es el nombre del servicio en la red de Docker Compose. Lo usan la Lambda de marts y la de recolocación."
+  type        = string
+  default     = "http://analytics:8090"
+}

@@ -8,7 +8,7 @@ Define el bus de eventos (un topic SNS y una cola SQS con su dead-letter queue p
 | `providers.tf` | Proveedor de AWS. Con `use_localstack = true` apunta a LocalStack. |
 | `variables.tf` | Variables y valores por defecto. |
 | `main.tf` | Topic, colas, políticas, suscripciones y bucket. |
-| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`) Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`) y Lambda de refinado del Data Lake con su programación en EventBridge (solo con `deploy_refinement_lambda = true`). |
+| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`) Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`) Lambda de refinado del Data Lake (solo con `deploy_refinement_lambda = true`) y Lambda de data marts (solo con `deploy_marts_lambda = true`), las dos con su programación en EventBridge. |
 | `outputs.tf` | ARN del topic, URLs de colas y nombre del bucket. |
 | `localstack.tfvars` | Valores para el uso local. |
 
@@ -106,6 +106,25 @@ Los eventos que no pasan la validación no se pierden: se listan con su motivo e
 ```
 docker exec urbanmove-localstack awslocal lambda invoke --function-name urbanmove-datalake-refinement --cli-binary-format raw-in-base64-out --payload '{"fromDate":"2026-11-20","toDate":"2026-11-29"}' /tmp/out.json
 ```
+
+### Lambda de data marts (opcional)
+
+También cada minuto: lee `curated/` y sustituye la ventana reciente de cada mart en Analytics con `PUT /api/v1/analytics/marts/{mart}` (hoy, el de demanda). Como la Lambda de expiración, firma un token de servicio con el secreto JWT y no toca la base de datos de Analytics. Necesita que analytics esté levantado (perfil `apps` de compose) y que la Lambda de refinado ya haya dejado su marca en el lago: el `dataUpTo` de cada ventana es esa marca, así que si el refinado se para, Analytics lo refleja y la Lambda de marts no inventa un dato fresco.
+
+```
+./mvnw package -pl lambdas/marts -am -DskipTests
+cd infra/terraform
+terraform apply -var-file=localstack.tfvars -var deploy_ingest_lambda=true -var deploy_refinement_lambda=true \
+  -var deploy_marts_lambda=true -var jwt_secret=$env:JWT_SECRET
+```
+
+`jwt_secret` debe ser el mismo `JWT_SECRET` de compose, y se pasa por variable de entorno, nunca en un fichero. Para ver el resultado pasado un par de minutos (token ADMIN de un login):
+
+```
+curl -H "Authorization: Bearer <token>" "http://localhost:8090/api/v1/analytics/demand?windowMinutes=60"
+```
+
+La URL de analytics (`analytics_url`) es `http://analytics:8090` por defecto, el nombre del servicio en la red de compose. Si la escritura falla, la invocación consta como fallida en los logs de la Lambda; la del minuto siguiente repite la misma ventana.
 
 ## En AWS Academy
 

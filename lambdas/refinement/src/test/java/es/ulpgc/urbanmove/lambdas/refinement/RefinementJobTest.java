@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import es.ulpgc.urbanmove.events.EventJson;
 import es.ulpgc.urbanmove.events.VehicleType;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,11 @@ class RefinementJobTest {
 
     private final InMemoryLakeStore store = new InMemoryLakeStore();
     private final List<String> log = new ArrayList<>();
-    private final RefinementJob job = new RefinementJob(store, RefinementJob.defaultDomains());
+    private static final Instant NOW = Instant.parse("2026-11-20T12:34:56Z");
+    private static final String WATERMARK = "curated/_meta/refinement.json";
+
+    private final RefinementJob job = new RefinementJob(store, RefinementJob.defaultDomains(),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void demandFactsComeFromReservationsAndRidesWithoutReservation() {
@@ -82,7 +88,7 @@ class RefinementJobTest {
 
         job.run(NOV_20, log::add);
 
-        assertThat(store.keys("curated/")).containsExactly(REQUESTS);
+        assertThat(store.keys("curated/domain=")).containsExactly(REQUESTS);
         assertThat(store.keys("trusted/")).hasSize(1);
         assertThat(rows(REQUESTS)).hasSize(1);
     }
@@ -90,13 +96,39 @@ class RefinementJobTest {
     @Test
     void aWindowOfSeveralDaysWritesAFilePerDayAndAnEmptyLakeWritesNothing() {
         job.run(NOV_20, log::add);
-        assertThat(store.objects).isEmpty();
+        assertThat(store.keys("curated/domain=")).isEmpty();
+        assertThat(store.keys("trusted/")).isEmpty();
 
         TestEvents.putRaw(store, TestEvents.reserved("res-1", "centro", VehicleType.BIKE, Instant.parse("2026-11-19T23:50:00Z")));
         TestEvents.putRaw(store, TestEvents.reserved("res-2", "centro", VehicleType.BIKE, Instant.parse("2026-11-20T00:10:00Z")));
         job.run(new DayRange(LocalDate.parse("2026-11-19"), LocalDate.parse("2026-11-20")), log::add);
 
-        assertThat(store.keys("curated/")).hasSize(2);
+        assertThat(store.keys("curated/domain=")).hasSize(2);
+    }
+
+    @Test
+    void leavesAWatermarkWithTheInstantTheRunStartedReading() {
+        job.run(NOV_20, log::add);
+
+        assertThat(store.read(WATERMARK)).contains("\"refinedUpTo\":\"2026-11-20T12:34:56Z\"")
+                .contains("\"toDate\":\"2026-11-20\"");
+    }
+
+    @Test
+    void theWatermarkAdvancesOnEveryRunEvenWithoutNewEvents() {
+        job.run(NOV_20, log::add);
+        InMemoryLakeStore other = new InMemoryLakeStore();
+        new RefinementJob(other, RefinementJob.defaultDomains(),
+                Clock.fixed(NOW.plusSeconds(60), ZoneOffset.UTC)).run(NOV_20, log::add);
+
+        assertThat(other.read(WATERMARK)).contains("2026-11-20T12:35:56Z");
+    }
+
+    @Test
+    void recalculatingAPastPeriodDoesNotMoveTheWatermark() {
+        job.run(new DayRange(LocalDate.parse("2026-11-10"), LocalDate.parse("2026-11-12")), log::add);
+
+        assertThat(store.keys("curated/_meta/")).isEmpty();
     }
 
     private List<JsonNode> rows(String key) {
