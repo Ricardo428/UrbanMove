@@ -271,7 +271,7 @@ class DemandApiTest extends AbstractIntegrationTest {
     @Test
     void anUnknownMartAndAMartNotBuiltYetAreA400WithADifferentMessage() {
         ResponseEntity<Map> unknown = put("nonsense", emptyWindow(), Role.ADMIN);
-        ResponseEntity<Map> notYet = put("maintenance", emptyWindow(), Role.ADMIN);
+        ResponseEntity<Map> notYet = put("operations", emptyWindow(), Role.ADMIN);
 
         assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat((String) unknown.getBody().get("message")).contains("desconocido");

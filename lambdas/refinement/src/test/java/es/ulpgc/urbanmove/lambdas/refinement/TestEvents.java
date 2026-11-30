@@ -4,12 +4,16 @@ import es.ulpgc.urbanmove.events.EventEnvelope;
 import es.ulpgc.urbanmove.events.EventJson;
 import es.ulpgc.urbanmove.events.EventPayload;
 import es.ulpgc.urbanmove.events.EventType;
+import es.ulpgc.urbanmove.events.MaintenanceReason;
 import es.ulpgc.urbanmove.events.VehicleType;
 import es.ulpgc.urbanmove.events.payload.ReservationCancelled;
 import es.ulpgc.urbanmove.events.payload.ReservationExpired;
 import es.ulpgc.urbanmove.events.payload.RideFinished;
 import es.ulpgc.urbanmove.events.payload.RideStarted;
+import es.ulpgc.urbanmove.events.payload.VehicleBatteryLow;
 import es.ulpgc.urbanmove.events.payload.VehicleReserved;
+import es.ulpgc.urbanmove.events.payload.VehicleReturnedToService;
+import es.ulpgc.urbanmove.events.payload.VehicleWithdrawnForMaintenance;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -48,6 +52,19 @@ final class TestEvents {
 
     static EventEnvelope expired(String reservationId, Instant at) {
         return envelope(UUID.randomUUID(), at, "reservations", new ReservationExpired(reservationId, "v-1", "u-1", at));
+    }
+
+    static EventEnvelope batteryLow(MaintenanceReason reason, Instant at) {
+        return envelope(UUID.randomUUID(), at, "maintenance", new VehicleBatteryLow("v-1", reason, 12, at));
+    }
+
+    static EventEnvelope withdrawn(String orderId, MaintenanceReason reason, Instant at) {
+        return envelope(UUID.randomUUID(), at, "maintenance",
+                new VehicleWithdrawnForMaintenance("v-1", orderId, reason, at));
+    }
+
+    static EventEnvelope returned(String orderId, Instant at) {
+        return envelope(UUID.randomUUID(), at, "maintenance", new VehicleReturnedToService("v-1", orderId, "centro", at));
     }
 
     /** Guarda el evento en raw, en la clave que le toca por su fecha (ADR-010). */

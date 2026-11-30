@@ -22,6 +22,15 @@ interface CuratedDomain {
     Set<EventType> reads();
 
     /**
+     * Cuántos días antes de la ventana necesita leer para unir eventos de días distintos. Un viaje o una reserva
+     * acaban casi siempre el mismo día o al siguiente; una orden de mantenimiento puede tardar días en cerrarse.
+     * Esos días se leen de trusted tal como está (ya refinado en ejecuciones anteriores), sin volver a refinarlos.
+     */
+    default int contextDays() {
+        return 1;
+    }
+
+    /**
      * Las filas del dominio. Deben salir siempre en el mismo orden para el mismo trusted: reconstruir dos veces ha de
      * dejar ficheros idénticos.
      */

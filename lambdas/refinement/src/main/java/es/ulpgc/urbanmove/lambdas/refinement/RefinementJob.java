@@ -42,20 +42,27 @@ public final class RefinementJob {
 
     /** Los dominios de curated que hay hoy. Cada mart nuevo añade el suyo aquí. */
     static List<CuratedDomain> defaultDomains() {
-        return List.of(new DemandDomain(), new RidesDomain(), new ReservationsDomain());
+        return List.of(new DemandDomain(), new RidesDomain(), new ReservationsDomain(), new MaintenanceDomain());
     }
 
     public Result run(DayRange window, Consumer<String> log) {
         // El instante en que empieza a leer raw: lo que llegó después no está en esta ejecución, así que es el
         // "datos hasta" más prudente que se puede declarar.
         Instant startedAt = clock.instant();
-        // Algunos dominios juntan eventos de días distintos (un viaje que cruza la medianoche): necesitan también el
-        // día anterior a la ventana. Se refina ese día igual que los de la ventana (no depende de que una ejecución
-        // anterior lo hiciera), pero curated solo se escribe para los días de la ventana.
+        // Algunos dominios juntan eventos de días distintos (un viaje que cruza la medianoche, una orden de
+        // mantenimiento que se cierra días después). El día anterior a la ventana se refina igual que los de la ventana
+        // (no depende de que una ejecución anterior lo hiciera); los más antiguos, que solo algún dominio necesita,
+        // se leen de trusted tal como estén. Curated solo se escribe para los días de la ventana.
+        int contextDays = domains.stream().mapToInt(CuratedDomain::contextDays).max().orElse(1);
+        List<LocalDate> refineDays = new ArrayList<>();
+        refineDays.add(window.from().minusDays(1));
+        refineDays.addAll(window.days());
+        TrustedStage.Result trusted = new TrustedStage(store).run(refineDays, log);
         List<LocalDate> readDays = new ArrayList<>();
-        readDays.add(window.from().minusDays(1));
-        readDays.addAll(window.days());
-        TrustedStage.Result trusted = new TrustedStage(store).run(readDays, log);
+        for (int back = contextDays; back >= 2; back--) {
+            readDays.add(window.from().minusDays(back));
+        }
+        readDays.addAll(refineDays);
 
         Set<EventType> needed = EnumSet.noneOf(EventType.class);
         domains.forEach(domain -> needed.addAll(domain.reads()));

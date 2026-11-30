@@ -52,6 +52,14 @@ final class InMemoryLakeReader implements LakeReader {
         objects.merge(key, line, String::concat);
     }
 
+    /** Añade un hecho de mantenimiento al fichero de su día, como lo deja la Lambda de refinado. */
+    void addMaintenance(String day, String kind, String reason, String at, Integer outOfServiceMinutes) {
+        String key = "curated/domain=maintenance/event_date=" + day + "/events.jsonl";
+        String line = "{\"kind\":\"" + kind + "\",\"reason\":\"" + reason + "\",\"at\":\"" + at + "\""
+                + (outOfServiceMinutes == null ? "" : ",\"outOfServiceMinutes\":" + outOfServiceMinutes) + "}\n";
+        objects.merge(key, line, String::concat);
+    }
+
     void setWatermark(String refinedUpTo) {
         objects.put("curated/_meta/refinement.json", "{\"refinedUpTo\":\"" + refinedUpTo + "\"}\n");
     }

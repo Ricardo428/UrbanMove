@@ -51,7 +51,7 @@ final class MartsJob {
 
     /** Los marts que hay hoy. Cada mart nuevo añade el suyo aquí. */
     static List<Mart> defaultMarts() {
-        return List.of(new DemandMart(), new RidesMart(), new ReservationsMart());
+        return List.of(new DemandMart(), new RidesMart(), new ReservationsMart(), new MaintenanceMart());
     }
 
     Result run(Consumer<String> log) {
