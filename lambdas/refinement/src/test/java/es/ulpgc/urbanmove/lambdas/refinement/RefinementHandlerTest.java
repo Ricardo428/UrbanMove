@@ -29,8 +29,8 @@ class RefinementHandlerTest {
 
         String summary = handler.handleRequest(Map.of(), new TestContext());
 
-        assertThat(summary).contains("trusted=2").contains("filas curated=2");
-        assertThat(store.keys("curated/domain=")).hasSize(2);
+        assertThat(summary).contains("trusted=2").contains("filas curated=4");
+        assertThat(store.keys("curated/domain=demand/")).hasSize(2);
     }
 
     @Test

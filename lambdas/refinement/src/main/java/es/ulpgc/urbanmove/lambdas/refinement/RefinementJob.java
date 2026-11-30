@@ -42,7 +42,7 @@ public final class RefinementJob {
 
     /** Los dominios de curated que hay hoy. Cada mart nuevo añade el suyo aquí. */
     static List<CuratedDomain> defaultDomains() {
-        return List.of(new DemandDomain(), new RidesDomain());
+        return List.of(new DemandDomain(), new RidesDomain(), new ReservationsDomain());
     }
 
     public Result run(DayRange window, Consumer<String> log) {

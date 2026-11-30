@@ -58,9 +58,10 @@ class MartsJobTest {
 
         MartsJob.Result result = job().run(message -> { });
 
-        assertThat(result.written()).containsExactly("demand", "rides");
+        assertThat(result.written()).containsExactly("demand", "rides", "reservations");
         assertThat(result.failed()).isEmpty();
-        assertThat(requests).containsExactly("PUT /api/v1/analytics/marts/demand", "PUT /api/v1/analytics/marts/rides");
+        assertThat(requests).containsExactly("PUT /api/v1/analytics/marts/demand", "PUT /api/v1/analytics/marts/rides",
+                "PUT /api/v1/analytics/marts/reservations");
         JsonNode body = JSON.readTree(bodies.get(0));
         assertThat(body.get("windowFrom").asText()).isEqualTo("2026-11-19T00:00:00Z");
         assertThat(body.get("windowTo").asText()).isEqualTo("2026-11-20T10:15:00Z");
@@ -117,7 +118,7 @@ class MartsJobTest {
         MartsJob.Result result = job().run(message -> { });
 
         assertThat(result.written()).isEmpty();
-        assertThat(result.failed()).hasSize(2);
+        assertThat(result.failed()).hasSize(3);
         assertThat(result.failed().get(0)).contains("demand").contains("HTTP 400");
     }
 
@@ -131,7 +132,7 @@ class MartsJobTest {
         MartsJob.Result result = new MartsJob(lake, down, MartsJob.defaultMarts(), Clock.fixed(NOW, ZoneOffset.UTC), 2)
                 .run(message -> { });
 
-        assertThat(result.failed()).hasSize(2);
+        assertThat(result.failed()).hasSize(3);
         assertThat(result.failed().get(0)).contains("analytics");
     }
 

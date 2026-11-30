@@ -42,6 +42,16 @@ final class InMemoryLakeReader implements LakeReader {
         objects.merge(key, line, String::concat);
     }
 
+    /** Añade una reserva con su desenlace al fichero de su día de creación, como lo deja la Lambda de refinado. */
+    void addReservation(String day, String reservationId, String zoneId, String vehicleType, String createdAt,
+            String outcome) {
+        String key = "curated/domain=reservations/event_date=" + day + "/reservations.jsonl";
+        String line = "{\"reservationId\":\"" + reservationId + "\",\"zoneId\":\"" + zoneId
+                + "\",\"vehicleType\":\"" + vehicleType + "\",\"createdAt\":\"" + createdAt
+                + "\",\"outcome\":\"" + outcome + "\"}\n";
+        objects.merge(key, line, String::concat);
+    }
+
     void setWatermark(String refinedUpTo) {
         objects.put("curated/_meta/refinement.json", "{\"refinedUpTo\":\"" + refinedUpTo + "\"}\n");
     }

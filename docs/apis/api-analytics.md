@@ -126,7 +126,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 
 ## 4. Reservas
 **Endpoint:** `GET /api/v1/analytics/reservations` (fuente: `mart_reservations`; granularidad por defecto `day`, mínima `day`) \
-**Descripción:** Reservas por día de creación, zona y tipo, y cómo terminaron: usadas (con un viaje), canceladas, expiradas o aún sin resolver. Responde a "cuántas reservas caducan" y "en qué zonas se reserva lo que luego no se usa".
+**Descripción:** Reservas por día de creación, zona y tipo, y cómo terminaron: usadas (con un viaje), canceladas, expiradas o aún sin resolver. Responde a "cuántas reservas caducan" y "en qué zonas se reserva lo que luego no se usa". Acepta los parámetros comunes, con `granularity` solo `day`: un día entra si su comienzo (00:00 UTC) cae en `[from, to)`. Las reservas anteriores a que `VehicleReserved` llevara `vehicleType` salen con tipo `UNKNOWN`. Cada reserva cuenta en el día en que se creó, aunque termine al día siguiente.
 
 **Respuesta Exitosa (200 OK):**
 ```json
@@ -139,7 +139,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 }
 ```
 
-`expiredRate = expired / created` (0 si `created` es 0).
+`pending = created - used - cancelled - expired` y `expiredRate = expired / created` (0 si `created` es 0, con cuatro decimales como mucho) se calculan al consultar. Una reserva se cuenta como usada si un `RideStarted` trae su `reservationId`; si por error tuviera dos desenlaces, cuenta el más temprano.
 
 **Evento emitido:** ninguno.
 
@@ -259,7 +259,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 }
 ```
 
-Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. En esta versión están disponibles `demand` y `rides`; los demás marts responden `400` hasta que se implementen. Las filas de `rides` llevan `bucketStart` (alineado a la hora), `originZoneId`, `destinationZoneId`, `vehicleType`, `rides`, `totalDurationMinutes` y `totalCost` (como mucho dos decimales).
+Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. En esta versión están disponibles `demand`, `rides` y `reservations`; los demás marts responden `400` hasta que se implementen. Las filas de `rides` llevan `bucketStart` (alineado a la hora), `originZoneId`, `destinationZoneId`, `vehicleType`, `rides`, `totalDurationMinutes` y `totalCost` (como mucho dos decimales). Las de `reservations` llevan `day` (`AAAA-MM-DD`), `zoneId`, `vehicleType`, `created`, `used`, `cancelled` y `expired`; su ventana va de las 00:00 UTC de un día a las 00:00 UTC de otro (si no, `400`) y `used + cancelled + expired` no puede superar `created`.
 
 **Respuesta Exitosa (200 OK):**
 ```json

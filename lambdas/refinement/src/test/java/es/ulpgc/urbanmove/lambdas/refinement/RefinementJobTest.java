@@ -38,7 +38,8 @@ class RefinementJobTest {
 
         RefinementJob.Result result = job.run(NOV_20, log::add);
 
-        assertThat(result.curatedRows()).isEqualTo(2);
+        // Dos peticiones de demanda y la fila de reserva res-1 en el dominio de reservas.
+        assertThat(result.curatedRows()).isEqualTo(3);
         List<JsonNode> rows = rows(REQUESTS);
         assertThat(rows.get(0).get("requestId").asText()).isEqualTo("res-1");
         assertThat(rows.get(0).get("kind").asText()).isEqualTo("RESERVATION");
@@ -88,7 +89,7 @@ class RefinementJobTest {
 
         job.run(NOV_20, log::add);
 
-        assertThat(store.keys("curated/domain=")).containsExactly(REQUESTS);
+        assertThat(store.keys("curated/domain=demand/")).containsExactly(REQUESTS);
         // El día anterior se refina como contexto (para unir eventos que cruzan la medianoche), pero no entra en curated.
         assertThat(store.keys("trusted/")).hasSize(2);
         assertThat(rows(REQUESTS)).hasSize(1);
@@ -104,7 +105,7 @@ class RefinementJobTest {
         TestEvents.putRaw(store, TestEvents.reserved("res-2", "centro", VehicleType.BIKE, Instant.parse("2026-11-20T00:10:00Z")));
         job.run(new DayRange(LocalDate.parse("2026-11-19"), LocalDate.parse("2026-11-20")), log::add);
 
-        assertThat(store.keys("curated/domain=")).hasSize(2);
+        assertThat(store.keys("curated/domain=demand/")).hasSize(2);
     }
 
     @Test
