@@ -121,6 +121,12 @@ register_vehicle SCOOTER SEED-0003 "Patinete S2" zone-centro
 register_vehicle BIKE SEED-0004 "Urbana 3" zone-norte
 register_vehicle SCOOTER SEED-0005 "Patinete S2" zone-norte
 register_vehicle SCOOTER SEED-0006 "Patinete S2" zone-norte
+# Bicis de sobra en zone-norte para la demo de recolocación: relocation-orders solo crea la orden si la zona origen
+# puede ceder sin quedarse por debajo de RELOCATION_MIN_LEFT_IN_ORIGIN (2 por defecto).
+register_vehicle BIKE SEED-0007 "Urbana 3" zone-norte
+register_vehicle BIKE SEED-0008 "Urbana 3" zone-norte
+register_vehicle BIKE SEED-0009 "Urbana 3" zone-norte
+register_vehicle BIKE SEED-0010 "Urbana 3" zone-norte
 
 wait_until_new_vehicles_are_available
 
