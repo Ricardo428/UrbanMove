@@ -35,6 +35,16 @@ public class AvailabilityController {
         return availability.listAvailable(zoneId, type).stream().map(VehicleView::of).toList();
     }
 
+    /**
+     * Para la instantánea del dashboard (Analytics, con su token de servicio). Aunque /{vehicleId} también encaja con
+     * "/summary", Spring elige la ruta literal por ser más específica que la que tiene una variable.
+     */
+    @GetMapping("/summary")
+    @PreAuthorize("hasRole('ADMIN')")
+    public FleetSummary summary() {
+        return availability.summary();
+    }
+
     @GetMapping("/{vehicleId}")
     public VehicleView get(@PathVariable String vehicleId) {
         return VehicleView.of(availability.get(vehicleId));

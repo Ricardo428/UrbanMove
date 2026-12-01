@@ -185,7 +185,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 
 ## 7. Instantánea del sistema
 **Endpoint:** `GET /api/v1/analytics/overview` (fuente: servicios dueños, en vivo) \
-**Descripción:** Recursos por estado y zona, y órdenes por estado. Es la parte "ahora mismo" del dashboard. Cada bloque se pide a su dueño con un timeout de 2 s; si uno no responde, ese bloque sale `null` y su fuente figura como `DOWN`, pero el resto se devuelve igualmente (degradación funcional).
+**Descripción:** Recursos por estado y zona, y órdenes por estado. Es la parte "ahora mismo" del dashboard. Cada bloque se pide a su dueño, a la vez que los demás, con un timeout de 2 s; si uno no responde, ese bloque sale `null` y su fuente figura como `DOWN`, pero el resto se devuelve igualmente (degradación funcional).
 
 **Respuesta Exitosa (200 OK):**
 ```json
@@ -225,6 +225,8 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
   "failedEvents": 0
 }
 ```
+
+Un servicio está `UP` si su `/actuator/health` responde 2xx con `"status": "UP"`; si no responde a tiempo, responde con otro código o con otro estado, está `DOWN`. La lista de servicios, su puerto, el timeout y el prefijo de las colas están en `urbanmove.analytics.*` (`application.yml`); Analytics no se incluye a sí mismo. Los mensajes de cada cola son los visibles (`ApproximateNumberOfMessages` de SQS).
 
 `failedEvents` es la suma de los mensajes de todas las dead-letter queues. Si no se pueden leer las colas, `deadLetterQueues` sale `null` y `failedEvents` también; los servicios se informan igualmente.
 
@@ -308,12 +310,12 @@ GROUP BY zone_id, vehicle_type;
 
 ## Dependencias en otros servicios
 
-Analytics necesita tres lecturas pequeñas que hoy no existen. Son de solo lectura y las usa `/overview`:
+Analytics usa tres lecturas pequeñas de los servicios dueños. Son de solo lectura y las llama `/overview`, con su token de servicio:
 
 | Servicio | Endpoint | Devuelve |
 | :--- | :--- | :--- |
-| Availability | `GET /api/v1/availability/summary` | Número de recursos por estado y zona. |
+| Availability | `GET /api/v1/availability/summary` | Número de recursos por estado, en total y por zona. |
 | Maintenance Orders | `GET /api/v1/maintenance-orders/summary` | Número de órdenes por estado. |
 | Relocation Orders | `GET /api/v1/relocation-orders/summary` | Número de órdenes por estado. |
 
-Los tres devuelven un objeto de contadores y aceptan `ADMIN`. Se añaden a sus contratos cuando se implementen.
+Los tres devuelven un objeto de contadores y aceptan solo `ADMIN`. Están descritos en los contratos de cada servicio ([availability](api-availability.md), [maintenance-orders](api-maintenance-orders.md) y [relocation-orders](api-relocation-orders.md)).

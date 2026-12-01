@@ -5,7 +5,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -44,6 +46,22 @@ public class MaintenanceOrderRepository {
     public Optional<MaintenanceOrder> find(long id) {
         return jdbc.query("SELECT * FROM maintenance_orders WHERE id = :id", new MapSqlParameterSource("id", id), ROW)
                 .stream().findFirst();
+    }
+
+    /**
+     * Cuántas órdenes hay en cada estado. GROUP BY solo devuelve los estados que tienen alguna orden, así que el mapa
+     * empieza con los cuatro a 0: quien lo lea no tiene que tratar un estado ausente.
+     */
+    public Map<OrderStatus, Integer> countByStatus() {
+        Map<OrderStatus, Integer> counts = new EnumMap<>(OrderStatus.class);
+        for (OrderStatus status : OrderStatus.values()) {
+            counts.put(status, 0);
+        }
+        jdbc.query("SELECT status, count(*) AS orders FROM maintenance_orders GROUP BY status",
+                row -> {
+                    counts.put(OrderStatus.valueOf(row.getString("status")), row.getInt("orders"));
+                });
+        return counts;
     }
 
     /** Las más antiguas primero. Los dos filtros son opcionales (null = sin filtrar). */

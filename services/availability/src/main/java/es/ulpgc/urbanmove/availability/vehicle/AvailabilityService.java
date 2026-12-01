@@ -32,6 +32,11 @@ public class AvailabilityService {
         return vehicles.findAvailable(blankToNull(zoneId), type);
     }
 
+    /** Recursos por estado y zona, con los nueve estados siempre presentes. */
+    public FleetSummary summary() {
+        return FleetSummary.of(vehicles.countByZoneAndStatus());
+    }
+
     public VehicleState get(String vehicleId) {
         return vehicles.find(vehicleId).orElseThrow(() -> notFound(vehicleId));
     }

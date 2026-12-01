@@ -217,6 +217,12 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-urbanmove}
       # Con el mismo secreto valida al dashboard y los tokens de servicio de las Lambdas (ADR-006).
       URBANMOVE_JWT_SECRET: ${JWT_SECRET:-}
+      # /overview y /system-health: dirección de cada servicio y lectura de las dead-letter queues
+      ANALYTICS_SERVICE_URL_TEMPLATE: http://NAME:PORT
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
     depends_on:
       postgres:
         condition: service_healthy

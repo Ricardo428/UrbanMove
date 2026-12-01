@@ -15,6 +15,8 @@ import es.ulpgc.urbanmove.events.EventType;
 import es.ulpgc.urbanmove.events.MaintenanceReason;
 import es.ulpgc.urbanmove.events.payload.VehicleBatteryLow;
 import es.ulpgc.urbanmove.maintenance.availability.StateOutcome;
+import es.ulpgc.urbanmove.maintenance.order.MaintenanceOrderService;
+import es.ulpgc.urbanmove.maintenance.order.OrderStatus;
 import es.ulpgc.urbanmove.messaging.EventHandler;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +31,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 class MaintenanceOrderApiTest extends AbstractIntegrationTest {
@@ -47,6 +51,12 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
 
     @Autowired
     private EventHandler<VehicleBatteryLow> batteryLow;
+
+    @Autowired
+    private MaintenanceOrderService orderService;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     // ---- Cómo nace una orden ----
 
@@ -399,7 +409,58 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    // ---- Resumen para el dashboard ----
+
+    @Test
+    void theSummaryCountsEachOrderInItsStateAndTheFourStatesAlwaysCome() {
+        Map before = summary(Role.ADMIN).getBody();
+
+        open(newId("v"));
+        openAndWithdraw(newId("v"), "operario-1");
+
+        ResponseEntity<Map> after = summary(Role.ADMIN);
+        assertThat(after.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(after.getBody()).containsOnlyKeys("OPEN", "WITHDRAWN", "IN_PROGRESS", "COMPLETED");
+        assertThat(increase(before, after.getBody(), "OPEN")).isEqualTo(1);
+        assertThat(increase(before, after.getBody(), "WITHDRAWN")).isEqualTo(1);
+        assertThat(increase(before, after.getBody(), "IN_PROGRESS")).isZero();
+        assertThat(increase(before, after.getBody(), "COMPLETED")).isZero();
+    }
+
+    /**
+     * GROUP BY no devuelve los estados sin órdenes: sin el relleno a 0 faltarían claves. Se vacía la tabla en una
+     * transacción que se deshace al final, para no borrar las órdenes de los demás tests.
+     */
+    @Test
+    void withoutOrdersTheFourStatesAreZero() {
+        TransactionTemplate rolledBack = new TransactionTemplate(transactions);
+
+        Map<OrderStatus, Integer> summary = rolledBack.execute(transaction -> {
+            jdbc.update("DELETE FROM maintenance_orders");
+            Map<OrderStatus, Integer> counts = orderService.summary();
+            transaction.setRollbackOnly();
+            return counts;
+        });
+
+        assertThat(summary).isEqualTo(Map.of(OrderStatus.OPEN, 0, OrderStatus.WITHDRAWN, 0,
+                OrderStatus.IN_PROGRESS, 0, OrderStatus.COMPLETED, 0));
+    }
+
+    @Test
+    void anOperatorCannotSeeTheSummaryAndWithoutTokenTheAnswerIsUnauthorized() {
+        assertThat(summary(Role.MAINTENANCE).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rest.getForEntity(BASE + "/summary", Map.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     // ---- Ayudas ----
+
+    private ResponseEntity<Map> summary(Role role) {
+        return rest.exchange(BASE + "/summary", HttpMethod.GET, as("a-1", role, null), Map.class);
+    }
+
+    private static int increase(Map before, Map after, String status) {
+        return ((Number) after.get(status)).intValue() - ((Number) before.get(status)).intValue();
+    }
 
     private void detect(String vehicle, MaintenanceReason reason, Integer battery, Instant detectedAt) {
         VehicleBatteryLow payload = new VehicleBatteryLow(vehicle, reason, battery, detectedAt);

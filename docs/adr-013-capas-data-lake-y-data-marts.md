@@ -1,6 +1,6 @@
 # ADR 013: Capas `trusted/` y `curated/` del Data Lake y data marts en Analytics
 
-**Estado:** aceptada. Implementados `lambdas/refinement`, `lambdas/marts` y los cinco marts de `services/analytics`; pendientes `GET /overview` y `GET /system-health`. Parte de que `VehicleReserved` y `RideStarted` ya llevan `vehicleType` (nulo en los eventos anteriores).
+**Estado:** aceptada. Implementados `lambdas/refinement`, `lambdas/marts` los cinco marts de `services/analytics`, y `GET /overview` y `GET /system-health`. Parte de que `VehicleReserved` y `RideStarted` ya llevan `vehicleType` (nulo en los eventos anteriores).
 
 **Problema:**
 La capa `raw/` ([ADR-010](adr-010-ingesta-data-lake.md)) guarda cada evento tal como llegó, uno por fichero. El enunciado pide además `trusted/` y `curated/`, al menos cuatro data marts, un dashboard y una orden de recolocación que salga de los datos de demanda. Hay que decidir quién construye cada capa, dónde viven los marts y de dónde sale cada indicador del dashboard.

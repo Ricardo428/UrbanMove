@@ -165,6 +165,39 @@ Pedir el estado en el que ya está el recurso (y la misma zona) responde `200` s
 
 **Evento emitido:** ninguno.
 
+## 6. Resumen de Recursos
+**Endpoint:** `GET /api/v1/availability/summary` (rol `ADMIN`) \
+**Descripción:** Cuántos recursos hay en cada estado, en total y por zona, contando todos los que existen. Lo usa Analytics para la instantánea del dashboard (`GET /api/v1/analytics/overview`, [api-analytics.md](api-analytics.md)), con su token de servicio. Es de solo lectura.
+
+**Respuesta Exitosa (200 OK):**
+```json
+{
+  "total": 42,
+  "byStatus": {
+    "AVAILABLE": 30, "RESERVED": 2, "IN_USE": 5, "LOW_BATTERY": 1, "WITHDRAWN": 1,
+    "CHARGING": 2, "REPAIRING": 1, "READY_FOR_SERVICE": 0, "RETIRED": 0
+  },
+  "byZone": [
+    {
+      "zoneId": "zone-centro",
+      "AVAILABLE": 18, "RESERVED": 1, "IN_USE": 3, "LOW_BATTERY": 1, "WITHDRAWN": 0,
+      "CHARGING": 1, "REPAIRING": 0, "READY_FOR_SERVICE": 0, "RETIRED": 0
+    }
+  ]
+}
+```
+
+Los nueve estados vienen siempre, también los que tienen 0 recursos, y las zonas salen ordenadas por `zoneId`. Una zona sin recursos no aparece.
+
+**Errores:**
+
+| Código | Cuándo |
+| :--- | :--- |
+| `401 Unauthorized` | Falta el token o no es válido. |
+| `403 Forbidden` | El token no es de un `ADMIN`. |
+
+**Evento emitido:** ninguno.
+
 ## Eventos que consume
 
 | Evento | Efecto |

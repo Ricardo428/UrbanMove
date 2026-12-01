@@ -21,3 +21,26 @@ urbanmove:
     # Con ella se validan los tokens del dashboard y los de servicio de las Lambdas (ADR-006).
     jwt-secret: ${URBANMOVE_JWT_SECRET:}
     jwt-expiration-seconds: 3600
+  analytics:
+    # Dirección de cada servicio: NAME y PORT se sustituyen por su nombre y su puerto. En Docker Compose,
+    # ANALYTICS_SERVICE_URL_TEMPLATE=http://NAME:PORT
+    url-template: ${ANALYTICS_SERVICE_URL_TEMPLATE:http://localhost:PORT}
+    # Lo máximo que se espera a cada servicio o cola en /overview y /system-health
+    timeout: 2s
+    # Los servicios que se vigilan en /system-health, y de los que /overview pide su resumen
+    services:
+      identity: 8081
+      inventory: 8082
+      availability: 8083
+      reservations: 8084
+      zones: 8085
+      profiles: 8086
+      rides: 8087
+      history: 8088
+      relocation-orders: 8091
+      maintenance-orders: 8092
+    dlq:
+      # LocalStack en local; vacío en AWS real
+      endpoint: ${AWS_ENDPOINT_URL:}
+      region: ${AWS_REGION:us-east-1}
+      prefix: urbanmove-

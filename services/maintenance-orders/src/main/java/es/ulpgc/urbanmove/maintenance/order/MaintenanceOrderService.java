@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +72,11 @@ public class MaintenanceOrderService {
 
     public List<MaintenanceOrder> list(String status, String vehicleId) {
         return orders.list(status == null ? null : OrderStatus.parse(status), vehicleId);
+    }
+
+    /** Órdenes por estado, con los cuatro estados siempre presentes. */
+    public Map<OrderStatus, Integer> summary() {
+        return orders.countByStatus();
     }
 
     public MaintenanceOrder get(String orderId) {

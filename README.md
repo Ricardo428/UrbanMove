@@ -20,7 +20,7 @@ Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Pr
 | profiles | 8086 | Perfil del usuario y baja | [api-profiles](docs/apis/api-profiles.md) |
 | rides | 8087 | Viajes (inicio, fin y coste) | [api-rides](docs/apis/api-rides.md) |
 | history | 8088 | Historial de eventos por usuario y recurso | [api-history](docs/apis/api-history.md) |
-| analytics | 8090 | Data marts y consultas del dashboard | [api-analytics](docs/apis/api-analytics.md) |
+| analytics | 8090 | Data marts, instantánea del sistema (`/overview`) y salud (`/system-health`) | [api-analytics](docs/apis/api-analytics.md) |
 | relocation-orders | 8091 | Órdenes de recolocación | [api-relocation-orders](docs/apis/api-relocation-orders.md) |
 | maintenance-orders | 8092 | Órdenes de mantenimiento | [api-maintenance-orders](docs/apis/api-maintenance-orders.md) |
 | web (gateway) | 8080 | App de usuarios y proxy de `/api/v1/...` | |
@@ -156,6 +156,6 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, la web de usuarios con su gateway y el CI (Maven y formato de Terraform).
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, la web de usuarios con su gateway y el CI (Maven y formato de Terraform).
 
-Pendiente: `GET /overview` y `GET /system-health` de Analytics, rutas del gateway para analytics y las órdenes, apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.
+Pendiente: rutas del gateway para analytics y las órdenes, apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.

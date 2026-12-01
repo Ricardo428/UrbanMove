@@ -308,6 +308,50 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
 
     // --- utilidades ---
 
+    // --- resumen para el dashboard ---
+
+    @Test
+    void theSummaryCountsVehiclesByStatusAndZoneAndAllNineStatesAlwaysCome() {
+        Map before = summary(Role.ADMIN).getBody();
+        String zone = "zone-" + UUID.randomUUID();
+        newVehicle(VehicleType.SCOOTER, zone);
+        newVehicle(VehicleType.BIKE, zone);
+        reserve(newVehicle(VehicleType.SCOOTER, zone), "res-" + UUID.randomUUID());
+
+        ResponseEntity<Map> response = summary(Role.ADMIN);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map body = response.getBody();
+        assertThat((Map<String, Object>) body.get("byStatus")).containsOnlyKeys("AVAILABLE", "RESERVED", "IN_USE",
+                "LOW_BATTERY", "WITHDRAWN", "CHARGING", "REPAIRING", "READY_FOR_SERVICE", "RETIRED");
+        assertThat(number(body, "total") - number(before, "total")).isEqualTo(3);
+        assertThat(number((Map) body.get("byStatus"), "AVAILABLE") - number((Map) before.get("byStatus"), "AVAILABLE"))
+                .isEqualTo(2);
+        assertThat(number((Map) body.get("byStatus"), "RESERVED") - number((Map) before.get("byStatus"), "RESERVED"))
+                .isEqualTo(1);
+        Map<String, Object> row = ((List<Map<String, Object>>) body.get("byZone")).stream()
+                .filter(candidate -> zone.equals(candidate.get("zoneId"))).findFirst().orElseThrow();
+        assertThat(row).containsEntry("AVAILABLE", 2).containsEntry("RESERVED", 1).containsEntry("IN_USE", 0)
+                .containsEntry("RETIRED", 0);
+        assertThat(row).hasSize(10);
+    }
+
+    @Test
+    void theSummaryIsOnlyForAnAdmin() {
+        assertThat(summary(Role.USER).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(summary(Role.MAINTENANCE).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rest.getForEntity(BASE + "/summary", Map.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    private ResponseEntity<Map> summary(Role role) {
+        return rest.exchange(BASE + "/summary", HttpMethod.GET, as(role, null), Map.class);
+    }
+
+    private static int number(Map map, String key) {
+        return ((Number) map.get(key)).intValue();
+    }
+
     private String newVehicle(VehicleType type, String zone) {
         String vehicleId = "v-" + UUID.randomUUID();
         handle(purchased, new VehiclePurchased(vehicleId, type, "Modelo", LocalDate.now(), zone));

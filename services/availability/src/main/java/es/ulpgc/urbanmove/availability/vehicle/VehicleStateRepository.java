@@ -50,6 +50,17 @@ public class VehicleStateRepository {
                 ROW);
     }
 
+    /** Cuántos recursos hay en cada zona con cada estado (solo los grupos que existen), por zona y estado. */
+    public List<FleetSummary.ZoneStatusCount> countByZoneAndStatus() {
+        return jdbc.query("""
+                        SELECT zone_id, status, count(*) AS vehicles FROM vehicle_state
+                         GROUP BY zone_id, status
+                         ORDER BY zone_id, status
+                        """,
+                (rs, rowNum) -> new FleetSummary.ZoneStatusCount(rs.getString("zone_id"),
+                        VehicleStatus.valueOf(rs.getString("status")), rs.getInt("vehicles")));
+    }
+
     /** Alta de un recurso nuevo en AVAILABLE. Si ya existe no hace nada (VehiclePurchased repetido). */
     public boolean insertAvailable(String vehicleId, VehicleType type, String zoneId) {
         return jdbc.update("""
