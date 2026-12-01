@@ -2,6 +2,31 @@
 
 Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Proyecto final de Computación en la Nube, Grado en Ingeniería Informática, ULPGC.
 
+## Arquitectura en pocas líneas
+
+- **Microservicios Spring Boot** (Java 21), cada uno con su propia base de datos PostgreSQL. Se comunican por API REST con JWT y por **eventos**: cada servicio guarda el evento en su outbox y un proceso lo publica en un topic SNS; los consumidores lo reciben desde su cola SQS (con dead-letter queue) de forma idempotente.
+- **Lambdas en Java** para lo que es periódico o reactivo: expiración de reservas, detección de baterías bajas, detección de zonas con déficit, y las tres etapas del Data Lake (ingesta, refinado y data marts).
+- **Data Lake en S3** con tres capas: `raw/` (cada evento tal cual llega), `trusted/` (validado y sin duplicados) y `curated/` (hechos listos para agregar). De `curated/` salen **cinco data marts** (demanda, viajes, reservas, mantenimiento y operaciones) que guarda y consulta el servicio Analytics ([ADR-013](docs/adr-013-capas-data-lake-y-data-marts.md)).
+- **Infraestructura con Terraform**, la misma para LocalStack y para AWS Academy.
+- **Gateway nginx** que sirve la web de usuarios y reenvía `/api/v1/<servicio>` a cada microservicio.
+
+| Servicio | Puerto | Qué hace | Contrato |
+| --- | --- | --- | --- |
+| identity | 8081 | Registro, login y roles | [api-identity](docs/apis/api-identity.md) |
+| inventory | 8082 | Alta y estado de los vehículos | [api-inventory](docs/apis/api-inventory.md) |
+| availability | 8083 | Recursos disponibles por zona | [api-availability](docs/apis/api-availability.md) |
+| reservations | 8084 | Reservas atómicas y expiración | [api-reservations](docs/apis/api-reservations.md) |
+| zones | 8085 | Zonas de la ciudad | [api-zones](docs/apis/api-zones.md) |
+| profiles | 8086 | Perfil del usuario y baja | [api-profiles](docs/apis/api-profiles.md) |
+| rides | 8087 | Viajes (inicio, fin y coste) | [api-rides](docs/apis/api-rides.md) |
+| history | 8088 | Historial de eventos por usuario y recurso | [api-history](docs/apis/api-history.md) |
+| analytics | 8090 | Data marts y consultas del dashboard | [api-analytics](docs/apis/api-analytics.md) |
+| relocation-orders | 8091 | Órdenes de recolocación | [api-relocation-orders](docs/apis/api-relocation-orders.md) |
+| maintenance-orders | 8092 | Órdenes de mantenimiento | [api-maintenance-orders](docs/apis/api-maintenance-orders.md) |
+| web (gateway) | 8080 | App de usuarios y proxy de `/api/v1/...` | |
+
+El gateway todavía no reenvía `analytics`, `relocation-orders` ni `maintenance-orders`: por ahora se llaman directamente por su puerto.
+
 ## Requisitos
 
 - Docker con Docker Compose
@@ -41,17 +66,14 @@ Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Pr
    docker exec urbanmove-localstack awslocal sqs list-queues
    ```
 
-5. Opcional: levanta también los microservicios que ya existen (identity en el puerto 8081, inventory en el 8082, availability en el 8083, reservations en el 8084, zones en el 8085 y profiles en el 8086):
+5. Opcional: levanta también los microservicios y la web (perfil `apps`; los puertos están en la tabla de arriba):
 
    ```bash
    docker compose --profile apps up -d --build
-   curl http://localhost:8081/actuator/health
-   curl http://localhost:8082/actuator/health
-   curl http://localhost:8083/actuator/health
-   curl http://localhost:8084/actuator/health
-   curl http://localhost:8085/actuator/health
-   curl http://localhost:8086/actuator/health
+   curl http://localhost:8081/actuator/health   # identity; igual con 8082 a 8088 y 8090 a 8092
    ```
+
+   La web de usuarios queda en http://localhost:8080. Para tener zonas y vehículos de prueba, ejecuta `apps/web/seed.sh` (usa el ADMIN del `.env`).
 
    Identity necesita `JWT_SECRET` (al menos 32 caracteres) en el `.env`, que ya trae un valor de desarrollo en `.env.example`. Si defines también `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`, identity crea ese usuario ADMIN al arrancar, y con él se dan de alta los usuarios de mantenimiento y otros administradores.
 
@@ -66,11 +88,23 @@ Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Pr
      -d '{"email":"usuario@example.com","password":"Contrasena123"}'
    ```
 
-6. Opcional: despliega las Lambdas. La de expiración caduca las reservas vencidas cada minuto y necesita los servicios del paso anterior en marcha ([explicación](infra/terraform/README.md#lambda-de-expiración-opcional)). La de ingesta copia cada evento a la capa `raw/` del Data Lake ([explicación](infra/terraform/README.md#lambda-de-ingesta-al-data-lake-opcional)).
+6. Opcional: despliega las Lambdas. Ninguna se crea por defecto: cada una necesita su jar (`./mvnw package -pl lambdas/<módulo> -am -DskipTests`) y su variable de Terraform. Las que firman un token de servicio necesitan además `jwt_secret` (el mismo `JWT_SECRET` del `.env`, por variable de entorno, nunca en un fichero).
+
+   | Lambda | Cuándo se ejecuta | Qué hace | Variable de Terraform |
+   | --- | --- | --- | --- |
+   | `expiration` | cada minuto | Caduca las reservas vencidas llamando a reservations ([ADR-007](docs/adr-007-lambda-expiracion.md)) | `deploy_expiration_lambda` |
+   | `ingestion` | por cada evento de la cola del lago | Lo copia a `raw/` ([ADR-010](docs/adr-010-ingesta-data-lake.md)) | `deploy_ingest_lambda` |
+   | `detection` | por cada `RideFinished` | Publica `VehicleBatteryLow` si la batería queda baja ([ADR-011](docs/adr-011-lambda-deteccion-mantenimiento.md)) | `deploy_detection_lambda` |
+   | `refinement` | cada minuto | Valida `raw/` hacia `trusted/` y construye `curated/` ([ADR-013](docs/adr-013-capas-data-lake-y-data-marts.md)) | `deploy_refinement_lambda` |
+   | `marts` | cada minuto | Sustituye la ventana reciente de cada data mart en Analytics ([ADR-013](docs/adr-013-capas-data-lake-y-data-marts.md)) | `deploy_marts_lambda` |
+   | `relocation` | cada 5 minutos | Detecta zonas con déficit y publica `DemandHotspotDetected` ([ADR-012](docs/adr-012-lambda-recolocacion.md)) | (pendiente: el código está, falta su Terraform) |
+
+   Cada una se explica, con su comando de despliegue y cómo comprobarla, en [infra/terraform/README.md](infra/terraform/README.md). El camino del dato completo, de un evento a un data mart, es `ingestion` → `refinement` → `marts`, y los tres necesitan estar desplegados y analytics levantado.
 
 Para empezar de cero, incluidas las bases de datos, usa `docker compose down -v`. El script de PostgreSQL solo se ejecuta cuando se crea el volumen. Tras un `down -v`, borra también `infra/terraform/terraform.tfstate` y vuelve a ejecutar `terraform apply`, porque LocalStack habrá perdido los recursos.
 
 LocalStack está fijado en la versión 4.12.0. Las versiones más recientes exigen una cuenta y un token (`LOCALSTACK_AUTH_TOKEN`).
+
 ## Compilar y probar
 
 No hace falta instalar Maven: el Maven Wrapper (`mvnw`) descarga la primera vez la versión fijada en `.mvn/wrapper/maven-wrapper.properties`. Se necesita Java 21 (el mismo que el CI).
@@ -81,7 +115,9 @@ No hace falta instalar Maven: el Maven Wrapper (`mvnw`) descarga la primera vez 
 mvnw.cmd verify                             # lo mismo en PowerShell o CMD
 ```
 
-Las pruebas de los servicios con base de datos usan Testcontainers, así que necesitan Docker Desktop abierto (también en el CI). Para arrancar un servicio fuera de Docker, exporta antes `URBANMOVE_JWT_SECRET` con la misma clave del `.env`.
+Las pruebas de los servicios con base de datos (como Analytics) usan Testcontainers, así que necesitan Docker Desktop abierto (también en el CI). Para arrancar un servicio fuera de Docker, exporta antes `URBANMOVE_JWT_SECRET` con la misma clave del `.env`.
+
+Con el sistema levantado (paso 5), `apps/web/smoke-test.sh` comprueba las rutas del gateway y `apps/web/e2e-flow.sh` recorre el flujo de usuario completo (registro, reserva, viaje y fin) mostrando los eventos que genera detrás. Ambos aceptan la URL base como argumento (por defecto http://localhost:8080).
 
 El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el formato y la validez del Terraform en cada push y pull request a main.
 
@@ -89,13 +125,13 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 
 | Carpeta | Contenido |
 | --- | --- |
-| `services/` | Un módulo Maven por microservicio, cada uno con su propia base de datos |
-| `lambdas/` | Funciones Lambda (una por módulo) |
+| `services/` | Un módulo Maven por microservicio (11), cada uno con su propia base de datos |
+| `lambdas/` | Funciones Lambda (una por módulo): expiration, ingestion, detection, refinement, marts y relocation |
 | `libs/common/` | Código compartido por los servicios: validación del JWT, formato de error y `X-Correlation-Id` |
 | `libs/events-contract/` | Sobre y payloads de los eventos, compartidos por servicios y Lambdas |
 | `libs/messaging/` | Outbox, publicación en SNS y consumo idempotente desde SQS para los servicios |
-| `apps/` | App de usuarios, app de mantenimiento y dashboard |
-| `infra/` | Script de inicialización de PostgreSQL y terraform/ con la infraestructura de AWS (SNS, SQS y S3) |
+| `apps/` | `web/`: app de usuarios, gateway nginx y scripts de datos de prueba y de humo. Las apps de mantenimiento y el dashboard están pendientes |
+| `infra/` | Script de inicialización de PostgreSQL y terraform/ con la infraestructura de AWS (SNS, SQS, S3, Lambdas y EventBridge) |
 | `docs/` | Arquitectura, contratos de API y de eventos, estados y ADR |
 
 ## Documentación
@@ -114,3 +150,12 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 - [ADR-008: despliegue en local con Docker Compose y LocalStack](docs/adr-008-despliegue-local.md)
 - [ADR-009: baja de usuario entre Profiles e Identity](docs/adr-009-baja-de-usuario.md)
 - [ADR-010: ingesta de eventos al Data Lake con una Lambda sobre SQS](docs/adr-010-ingesta-data-lake.md)
+- [ADR-011: Lambda de detección de mantenimiento](docs/adr-011-lambda-deteccion-mantenimiento.md)
+- [ADR-012: Lambda de detección de zonas con déficit](docs/adr-012-lambda-recolocacion.md)
+- [ADR-013: capas del Data Lake y data marts](docs/adr-013-capas-data-lake-y-data-marts.md)
+
+## Estado del proyecto
+
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, la web de usuarios con su gateway y el CI (Maven y formato de Terraform).
+
+Pendiente: despliegue de la Lambda de recolocación con Terraform, `GET /overview` y `GET /system-health` de Analytics, rutas del gateway para analytics y las órdenes, apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.

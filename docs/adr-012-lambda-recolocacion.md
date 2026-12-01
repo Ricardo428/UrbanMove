@@ -1,6 +1,6 @@
 # ADR 012: Detección de zonas con déficit con una Lambda programada
 
-**Estado:** propuesta. Todavía sin implementar: este documento es el contrato que hay que acordar antes de programar `lambdas/relocation`. Depende del endpoint de demanda de analytics (`docs/apis/api-analytics.md`, también en propuesta). Falta confirmar con el profesor que las Lambdas pueden estar escritas en Java (ver ADR-007).
+**Estado:** aceptada. La Lambda está implementada en `lambdas/relocation` y el endpoint de demanda de analytics existe (`docs/apis/api-analytics.md`). Falta su despliegue con Terraform (`infra/terraform/lambdas.tf`). Falta confirmar con el profesor que las Lambdas pueden estar escritas en Java (ver ADR-007).
 
 **Problema:**
 El enunciado exige que el sistema genere al menos una orden de recolocación **a partir de indicadores de demanda** que salgan de los data marts (secciones 2, 8.3 y 14). Órdenes Recolocación ya crea la orden al recibir `DemandHotspotDetected` (`docs/apis/api-relocation-orders.md`), pero nadie emite ese evento. Hay que decidir quién lo detecta, de dónde saca la demanda y los disponibles, cada cuánto se ejecuta y qué pasa cuando algo falla.

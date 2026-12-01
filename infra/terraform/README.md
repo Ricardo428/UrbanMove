@@ -8,7 +8,7 @@ Define el bus de eventos (un topic SNS y una cola SQS con su dead-letter queue p
 | `providers.tf` | Proveedor de AWS. Con `use_localstack = true` apunta a LocalStack. |
 | `variables.tf` | Variables y valores por defecto. |
 | `main.tf` | Topic, colas, políticas, suscripciones y bucket. |
-| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`) Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`) Lambda de refinado del Data Lake (solo con `deploy_refinement_lambda = true`) y Lambda de data marts (solo con `deploy_marts_lambda = true`), las dos con su programación en EventBridge. |
+| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`), Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`), Lambda de refinado del Data Lake (solo con `deploy_refinement_lambda = true`) y Lambda de data marts (solo con `deploy_marts_lambda = true`), las dos con su programación en EventBridge. |
 | `outputs.tf` | ARN del topic, URLs de colas y nombre del bucket. |
 | `localstack.tfvars` | Valores para el uso local. |
 
@@ -86,7 +86,7 @@ Los mensajes que la Lambda no puede procesar acaban, tras 3 intentos, en `urbanm
 
 ### Lambda de refinado del Data Lake (opcional)
 
-EventBridge la ejecuta cada minuto. Lee la capa `raw/`, la valida y deduplica en `trusted/` y construye en `curated/` los hechos de demanda (ver [ADR-013](../../docs/adr-013-capas-data-lake-y-data-marts.md)). Cada ejecución reconstruye los últimos `refinement_lookback_days` días (2 por defecto: ayer y hoy), de modo que repetirla deja el mismo resultado y un evento que llega tarde entra en la ejecución siguiente. No necesita secretos:
+EventBridge la ejecuta cada minuto. Lee la capa `raw/`, la valida y deduplica en `trusted/` y construye en `curated/` los hechos de demanda, viajes, reservas, mantenimiento y operaciones (ver [ADR-013](../../docs/adr-013-capas-data-lake-y-data-marts.md)). Cada ejecución reconstruye los últimos `refinement_lookback_days` días (2 por defecto: ayer y hoy), de modo que repetirla deja el mismo resultado y un evento que llega tarde entra en la ejecución siguiente. No necesita secretos:
 
 ```
 ./mvnw package -pl lambdas/refinement -am -DskipTests
@@ -109,7 +109,7 @@ docker exec urbanmove-localstack awslocal lambda invoke --function-name urbanmov
 
 ### Lambda de data marts (opcional)
 
-También cada minuto: lee `curated/` y sustituye la ventana reciente de cada mart en Analytics con `PUT /api/v1/analytics/marts/{mart}` (hoy, el de demanda). Como la Lambda de expiración, firma un token de servicio con el secreto JWT y no toca la base de datos de Analytics. Necesita que analytics esté levantado (perfil `apps` de compose) y que la Lambda de refinado ya haya dejado su marca en el lago: el `dataUpTo` de cada ventana es esa marca, así que si el refinado se para, Analytics lo refleja y la Lambda de marts no inventa un dato fresco.
+También cada minuto: lee `curated/` y sustituye la ventana reciente de cada mart en Analytics con `PUT /api/v1/analytics/marts/{mart}` (los cinco: demanda, viajes, reservas, mantenimiento y operaciones). Como la Lambda de expiración, firma un token de servicio con el secreto JWT y no toca la base de datos de Analytics. Necesita que analytics esté levantado (perfil `apps` de compose) y que la Lambda de refinado ya haya dejado su marca en el lago: el `dataUpTo` de cada ventana es esa marca, así que si el refinado se para, Analytics lo refleja y la Lambda de marts no inventa un dato fresco.
 
 ```
 ./mvnw package -pl lambdas/marts -am -DskipTests
@@ -123,6 +123,8 @@ terraform apply -var-file=localstack.tfvars -var deploy_ingest_lambda=true -var 
 ```
 curl -H "Authorization: Bearer <token>" "http://localhost:8090/api/v1/analytics/demand?windowMinutes=60"
 ```
+
+Los otros cuatro (`rides`, `reservations`, `maintenance` y `operations`) se consultan igual, con `from` y `to` en ISO 8601 UTC (por ejemplo `.../analytics/maintenance?from=2026-11-20T00:00:00Z&to=2026-11-22T00:00:00Z`). `GET /api/v1/analytics/marts` muestra cuándo se actualizó cada uno y hasta qué dato (`dataUpTo`).
 
 La URL de analytics (`analytics_url`) es `http://analytics:8090` por defecto, el nombre del servicio en la red de compose. Si la escritura falla, la invocación consta como fallida en los logs de la Lambda; la del minuto siguiente repite la misma ventana.
 
