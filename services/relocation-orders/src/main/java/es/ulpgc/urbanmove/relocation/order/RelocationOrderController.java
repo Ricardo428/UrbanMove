@@ -4,6 +4,7 @@ import es.ulpgc.urbanmove.common.security.AuthenticatedUser;
 import es.ulpgc.urbanmove.events.VehicleType;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,16 @@ public class RelocationOrderController {
     @PreAuthorize("hasAnyRole('MAINTENANCE', 'ADMIN')")
     public List<OrderSummary> list(@RequestParam(required = false) String status) {
         return service.list(status).stream().map(OrderSummary::of).toList();
+    }
+
+    /**
+     * Para la instantánea del dashboard (Analytics, con su token de servicio). Aunque /{orderId} también encaja con
+     * "/summary", Spring elige la ruta literal por ser más específica que la que tiene una variable.
+     */
+    @GetMapping("/summary")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<OrderStatus, Integer> summary() {
+        return service.summary();
     }
 
     @GetMapping("/{orderId}")

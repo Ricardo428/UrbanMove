@@ -218,6 +218,31 @@ Si falla a mitad, la orden sigue `IN_PROGRESS` y el operario repite la petición
 
 **Evento emitido:** ninguno.
 
+## 6. Resumen de Órdenes
+**Endpoint:** `GET /api/v1/relocation-orders/summary` (rol `ADMIN`) \
+**Descripción:** Cuántas órdenes hay en cada estado, contando todas las que existen. Lo usa Analytics para la instantánea del dashboard (`GET /api/v1/analytics/overview`, [api-analytics.md](api-analytics.md)), con su token de servicio. Es de solo lectura.
+
+**Respuesta Exitosa (200 OK):**
+```json
+{
+  "OPEN": 2,
+  "IN_PROGRESS": 1,
+  "COMPLETED": 14,
+  "CANCELLED": 0
+}
+```
+
+Los cuatro estados vienen siempre, también los que tienen 0 órdenes, para que quien lo consulta no tenga que tratar una clave ausente.
+
+**Errores:**
+
+| Código | Cuándo |
+| :--- | :--- |
+| `401 Unauthorized` | Falta el token o no es válido. |
+| `403 Forbidden` | El token no es de un `ADMIN`. |
+
+**Evento emitido:** ninguno.
+
 ## Eventos que consume
 
 | Evento | Efecto |

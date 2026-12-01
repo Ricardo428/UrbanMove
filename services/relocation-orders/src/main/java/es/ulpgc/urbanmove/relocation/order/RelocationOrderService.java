@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -103,6 +104,11 @@ public class RelocationOrderService {
     /** status es opcional; un valor que no sea uno de los cuatro estados es un 400. */
     public List<RelocationOrder> list(String status) {
         return orders.list(status == null ? null : OrderStatus.parse(status));
+    }
+
+    /** Órdenes por estado, con los cuatro estados siempre presentes. */
+    public Map<OrderStatus, Integer> summary() {
+        return orders.countByStatus();
     }
 
     public OrderWithVehicles get(String orderId) {
