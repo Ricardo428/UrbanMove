@@ -165,12 +165,13 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 
 ## 6. Operaciones (recolocación)
 **Endpoint:** `GET /api/v1/analytics/operations` (fuente: `mart_operations`; granularidad por defecto `day`, mínima `day`) \
-**Descripción:** Zonas con demanda no atendida detectadas, órdenes de recolocación creadas y completadas, y el retraso medio entre crear y completar una orden. Responde a "qué órdenes se crean y cuántas se completan, con qué retraso".
+**Descripción:** Zonas con demanda no atendida detectadas, órdenes de recolocación creadas y completadas, y el retraso medio entre crear y completar una orden. Responde a "qué órdenes se crean y cuántas se completan, con qué retraso". Parámetros opcionales: `from`, `to`, `zoneId`, `vehicleType` (`BIKE` o `SCOOTER`) y `granularity` (solo `day`). Un día entra en la respuesta si su comienzo (00:00 UTC) está en `[from, to)`.
 
 **Respuesta Exitosa (200 OK):**
 ```json
 {
   "dataAsOf": "2026-10-13T16:04:12Z",
+  "dataUpTo": "2026-10-13T16:03:41Z",
   "granularity": "day",
   "rows": [
     { "day": "2026-10-13", "zoneId": "zone-centro", "vehicleType": "SCOOTER", "hotspots": 3, "ordersCreated": 1, "ordersCompleted": 1, "avgDelayMinutes": 90.0 }
@@ -178,7 +179,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 }
 ```
 
-`zoneId` es la zona destino de la orden (o la del hotspot). `avgDelayMinutes` es `null` si ese día no se completó ninguna orden.
+`zoneId` es la zona destino de la orden (o la del hotspot). Cada hecho cuenta el día de su fecha: el hotspot, el día del evento; la orden creada, el día de `createdAt`, y la completada, el día de `completedAt`. `avgDelayMinutes` (minutos con un decimal) se calcula al consultar y es `null` si ninguna de las órdenes completadas ese día, en esa zona y para ese tipo tiene la creación conocida. `RelocationOrderCompleted` no lleva el tipo de recurso ni cuándo se creó la orden: se unen por `orderId` con `RelocationOrderCreated`, que puede ser de hasta siete días antes. Si esa creación no aparece en el lago, la completada cuenta con tipo `UNKNOWN`, no entra en el retraso medio y no sale al filtrar por `vehicleType`.
 
 **Evento emitido:** ninguno.
 
@@ -260,7 +261,7 @@ Un viaje que empieza desde una reserva no se cuenta, porque esa reserva ya se co
 }
 ```
 
-Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. En esta versión están disponibles `demand`, `rides`, `reservations` y `maintenance`; `operations` responde `400` hasta que se implemente. Las filas de `rides` llevan `bucketStart` (alineado a la hora), `originZoneId`, `destinationZoneId`, `vehicleType`, `rides`, `totalDurationMinutes` y `totalCost` (como mucho dos decimales). Las de `reservations` llevan `day` (`AAAA-MM-DD`), `zoneId`, `vehicleType`, `created`, `used`, `cancelled` y `expired`; su ventana va de las 00:00 UTC de un día a las 00:00 UTC de otro (si no, `400`) y `used + cancelled + expired` no puede superar `created`. Las de `maintenance` llevan `day`, `reason` (`BATTERY_LOW`, `FAULT`, `USAGE` o `UNKNOWN`), `detected`, `withdrawn`, `returned`, `returnedTimed` (reincorporaciones con la retirada conocida, no mayor que `returned`) y `outOfServiceMinutes` (suma de sus minutos fuera de servicio; 0 si `returnedTimed` es 0); su ventana también va de medianoche a medianoche UTC.
+Cada fila lleva las columnas del mart (las de su consulta sin los campos calculados, como `requests`, `expiredRate` o `avgDurationMinutes`, que se derivan al consultar). `dataUpTo` es el instante en que la Lambda empezó a leer el lago, el límite hasta el que el cálculo cubre eventos (la misma definición de la sección 1: avanza en cada construcción aunque no haya eventos nuevos). Analytics lo guarda en `mart_refresh` y nunca lo hace retroceder (si llega uno anterior, conserva el mayor). Un evento que llegue al lago con retraso entra en la siguiente construcción, que recalcula la ventana. Una petición lleva como mucho 5000 filas. Una lista de filas vacía es válida y deja la ventana sin filas. Están disponibles los cinco marts; cualquier otro nombre responde `400`. Las filas de `rides` llevan `bucketStart` (alineado a la hora), `originZoneId`, `destinationZoneId`, `vehicleType`, `rides`, `totalDurationMinutes` y `totalCost` (como mucho dos decimales). Las de `reservations` llevan `day` (`AAAA-MM-DD`), `zoneId`, `vehicleType`, `created`, `used`, `cancelled` y `expired`; su ventana va de las 00:00 UTC de un día a las 00:00 UTC de otro (si no, `400`) y `used + cancelled + expired` no puede superar `created`. Las de `maintenance` llevan `day`, `reason` (`BATTERY_LOW`, `FAULT`, `USAGE` o `UNKNOWN`), `detected`, `withdrawn`, `returned`, `returnedTimed` (reincorporaciones con la retirada conocida, no mayor que `returned`) y `outOfServiceMinutes` (suma de sus minutos fuera de servicio; 0 si `returnedTimed` es 0); su ventana también va de medianoche a medianoche UTC. Las de `operations` llevan `day`, `zoneId`, `vehicleType` (`BIKE`, `SCOOTER` o `UNKNOWN`), `hotspots`, `ordersCreated`, `ordersCompleted`, `completedTimed` (completadas con la creación conocida, no mayor que `ordersCompleted`) y `delayMinutes` (suma de sus minutos de retraso; 0 si `completedTimed` es 0); su ventana también es de días enteros UTC.
 
 **Respuesta Exitosa (200 OK):**
 ```json
@@ -271,7 +272,7 @@ Cada fila lleva las columnas del mart (las de su consulta sin los campos calcula
 
 | Código | Cuándo |
 | :--- | :--- |
-| `400 Bad Request` | `{mart}` desconocido o todavía no disponible, falta `dataUpTo`, ventana mal formada o con `windowFrom` no anterior a `windowTo`, una fila fuera de la ventana (que es cerrada por la izquierda y abierta por la derecha) o con `bucketStart` que no cae en un límite de franja (15 minutos en `demand`, una hora en `rides`), dos filas con la misma clave, una fila con valores negativos, un tipo que no es `BIKE`, `SCOOTER` o `UNKNOWN` o campos que faltan, o más de 5000 filas. Si algo falla, no se escribe nada y la ventana anterior queda como estaba. |
+| `400 Bad Request` | `{mart}` desconocido, falta `dataUpTo`, ventana mal formada o con `windowFrom` no anterior a `windowTo`, una fila fuera de la ventana (que es cerrada por la izquierda y abierta por la derecha) o con `bucketStart` que no cae en un límite de franja (15 minutos en `demand`, una hora en `rides`), dos filas con la misma clave, una fila con valores negativos, un tipo que no es `BIKE`, `SCOOTER` o `UNKNOWN` o campos que faltan, o más de 5000 filas. Si algo falla, no se escribe nada y la ventana anterior queda como estaba. |
 | `401 Unauthorized` | Falta el token o no es válido. |
 | `403 Forbidden` | El token no es de `ADMIN`. |
 
@@ -287,7 +288,7 @@ Viven en `analytics_db`, con migraciones Flyway del propio servicio. Solo Analyt
 | `mart_rides` | `bucket_start` (hora), `origin_zone_id`, `destination_zone_id`, `vehicle_type` | `rides`, `total_duration_minutes`, `total_cost` | `RideFinished` |
 | `mart_reservations` | `day`, `zone_id`, `vehicle_type` | `created`, `used`, `cancelled`, `expired` | `VehicleReserved`, `RideStarted` con `reservationId`, `ReservationCancelled`, `ReservationExpired` |
 | `mart_maintenance` | `day`, `reason` | `detected`, `withdrawn`, `returned`, `returned_timed`, `out_of_service_minutes` | `VehicleBatteryLow`, `VehicleWithdrawnForMaintenance`, `VehicleReturnedToService` |
-| `mart_operations` | `day`, `zone_id`, `vehicle_type` | `hotspots`, `orders_created`, `orders_completed`, `completed_delay_minutes` | `DemandHotspotDetected`, `RelocationOrderCreated`, `RelocationOrderCompleted` |
+| `mart_operations` | `day`, `zone_id`, `vehicle_type` | `hotspots`, `orders_created`, `orders_completed`, `completed_timed`, `completed_delay_minutes` | `DemandHotspotDetected`, `RelocationOrderCreated`, `RelocationOrderCompleted` |
 | `mart_refresh` | `mart` | `refreshed_at`, `data_up_to`, `window_from`, `window_to`, `rows_written` | (metadatos) |
 
 `VehicleReserved` y `RideStarted` llevan `vehicleType` ([events.md](../events.md)); las demás tablas lo toman de ellos al unir cada evento con el de su misma reserva o viaje en la capa `curated/` ([ADR-013](../adr-013-capas-data-lake-y-data-marts.md)). Los eventos anteriores a ese campo llegan con `vehicleType` `null` y se guardan con tipo `UNKNOWN`.

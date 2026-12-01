@@ -60,6 +60,15 @@ final class InMemoryLakeReader implements LakeReader {
         objects.merge(key, line, String::concat);
     }
 
+    /** Añade un hecho de operaciones (recolocación) al fichero de su día, como lo deja la Lambda de refinado. */
+    void addOperation(String day, String kind, String zoneId, String vehicleType, String at, Integer delayMinutes) {
+        String key = "curated/domain=operations/event_date=" + day + "/events.jsonl";
+        String line = "{\"kind\":\"" + kind + "\",\"zoneId\":\"" + zoneId + "\",\"vehicleType\":\"" + vehicleType
+                + "\",\"at\":\"" + at + "\"" + (delayMinutes == null ? "" : ",\"delayMinutes\":" + delayMinutes)
+                + "}\n";
+        objects.merge(key, line, String::concat);
+    }
+
     void setWatermark(String refinedUpTo) {
         objects.put("curated/_meta/refinement.json", "{\"refinedUpTo\":\"" + refinedUpTo + "\"}\n");
     }

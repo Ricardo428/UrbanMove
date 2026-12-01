@@ -2,7 +2,6 @@ package es.ulpgc.urbanmove.analytics.mart;
 
 import es.ulpgc.urbanmove.common.error.ApiException;
 import java.util.List;
-import java.util.Set;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,10 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/analytics/marts")
 public class MartController {
-
-    /** Los marts del contrato. Los que aún no tienen escritor responden 400 con un mensaje que lo dice. */
-    private static final Set<String> CONTRACT_MARTS =
-            Set.of("demand", "rides", "reservations", "maintenance", "operations");
 
     private final List<MartWriter> writers;
     private final MartRefreshRepository refreshes;
@@ -38,9 +33,7 @@ public class MartController {
     @PreAuthorize("hasRole('ADMIN')")
     public MartWriteResult write(@PathVariable String mart, @RequestBody(required = false) MartWriteRequest request) {
         MartWriter writer = writers.stream().filter(candidate -> candidate.name().equals(mart)).findFirst()
-                .orElseThrow(() -> ApiException.badRequest(CONTRACT_MARTS.contains(mart)
-                        ? "El mart " + mart + " todavía no está disponible"
-                        : "Mart desconocido: " + mart));
+                .orElseThrow(() -> ApiException.badRequest("Mart desconocido: " + mart));
         if (request == null) {
             throw ApiException.badRequest("Falta el cuerpo con windowFrom, windowTo, dataUpTo y rows");
         }

@@ -6,6 +6,9 @@ import es.ulpgc.urbanmove.events.EventPayload;
 import es.ulpgc.urbanmove.events.EventType;
 import es.ulpgc.urbanmove.events.MaintenanceReason;
 import es.ulpgc.urbanmove.events.VehicleType;
+import es.ulpgc.urbanmove.events.payload.DemandHotspotDetected;
+import es.ulpgc.urbanmove.events.payload.RelocationOrderCompleted;
+import es.ulpgc.urbanmove.events.payload.RelocationOrderCreated;
 import es.ulpgc.urbanmove.events.payload.ReservationCancelled;
 import es.ulpgc.urbanmove.events.payload.ReservationExpired;
 import es.ulpgc.urbanmove.events.payload.RideFinished;
@@ -16,6 +19,7 @@ import es.ulpgc.urbanmove.events.payload.VehicleReturnedToService;
 import es.ulpgc.urbanmove.events.payload.VehicleWithdrawnForMaintenance;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Eventos de prueba y su colocación en la capa raw, como la dejaría la Lambda de ingesta. */
@@ -65,6 +69,21 @@ final class TestEvents {
 
     static EventEnvelope returned(String orderId, Instant at) {
         return envelope(UUID.randomUUID(), at, "maintenance", new VehicleReturnedToService("v-1", orderId, "centro", at));
+    }
+
+    static EventEnvelope hotspot(String zoneId, VehicleType type, Instant at) {
+        return envelope(UUID.randomUUID(), at, "lambda-relocation",
+                new DemandHotspotDetected(zoneId, type, 2, 14, at.minusSeconds(3600), at));
+    }
+
+    static EventEnvelope orderCreated(String orderId, String toZoneId, VehicleType type, Instant at) {
+        return envelope(UUID.randomUUID(), at, "relocation-orders",
+                new RelocationOrderCreated(orderId, "norte", toZoneId, type, 4, at));
+    }
+
+    static EventEnvelope orderCompleted(String orderId, String toZoneId, Instant at) {
+        return envelope(UUID.randomUUID(), at, "relocation-orders",
+                new RelocationOrderCompleted(orderId, List.of("v-1", "v-2"), toZoneId, at));
     }
 
     /** Guarda el evento en raw, en la clave que le toca por su fecha (ADR-010). */

@@ -269,14 +269,11 @@ class DemandApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anUnknownMartAndAMartNotBuiltYetAreA400WithADifferentMessage() {
+    void anUnknownMartIsA400() {
         ResponseEntity<Map> unknown = put("nonsense", emptyWindow(), Role.ADMIN);
-        ResponseEntity<Map> notYet = put("operations", emptyWindow(), Role.ADMIN);
 
         assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat((String) unknown.getBody().get("message")).contains("desconocido");
-        assertThat(notYet.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat((String) notYet.getBody().get("message")).contains("todavía no está disponible");
     }
 
     // ---- dataUpTo y estado de los marts ----
