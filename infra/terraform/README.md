@@ -8,7 +8,7 @@ Define el bus de eventos (un topic SNS y una cola SQS con su dead-letter queue p
 | `providers.tf` | Proveedor de AWS. Con `use_localstack = true` apunta a LocalStack. |
 | `variables.tf` | Variables y valores por defecto. |
 | `main.tf` | Topic, colas, políticas, suscripciones y bucket. |
-| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`), Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`), Lambda de refinado del Data Lake (solo con `deploy_refinement_lambda = true`) y Lambda de data marts (solo con `deploy_marts_lambda = true`), las dos con su programación en EventBridge. |
+| `lambdas.tf` | Lambda de expiración de reservas y su programación en EventBridge (solo con `deploy_expiration_lambda = true`), Lambda de ingesta al Data Lake con su conexión a la cola (solo con `deploy_ingest_lambda = true`), Lambda de detección de mantenimiento con su cola (solo con `deploy_detection_lambda = true`), Lambda de refinado del Data Lake (solo con `deploy_refinement_lambda = true`) Lambda de data marts (solo con `deploy_marts_lambda = true`) y Lambda de recolocación (solo con `deploy_relocation_lambda = true`), las tres con su programación en EventBridge. |
 | `outputs.tf` | ARN del topic, URLs de colas y nombre del bucket. |
 | `localstack.tfvars` | Valores para el uso local. |
 
@@ -127,6 +127,19 @@ curl -H "Authorization: Bearer <token>" "http://localhost:8090/api/v1/analytics/
 Los otros cuatro (`rides`, `reservations`, `maintenance` y `operations`) se consultan igual, con `from` y `to` en ISO 8601 UTC (por ejemplo `.../analytics/maintenance?from=2026-11-20T00:00:00Z&to=2026-11-22T00:00:00Z`). `GET /api/v1/analytics/marts` muestra cuándo se actualizó cada uno y hasta qué dato (`dataUpTo`).
 
 La URL de analytics (`analytics_url`) es `http://analytics:8090` por defecto, el nombre del servicio en la red de compose. Si la escritura falla, la invocación consta como fallida en los logs de la Lambda; la del minuto siguiente repite la misma ventana.
+
+### Lambda de recolocación (opcional)
+
+Cada 5 minutos pide a analytics la demanda de la última hora (`GET /api/v1/analytics/demand`) y a availability los vehículos disponibles por zona y tipo. Si una zona tiene más de 10 peticiones de un tipo y menos de 3 disponibles, publica `DemandHotspotDetected` y relocation-orders abre la orden (ver [ADR-012](../../docs/adr-012-lambda-recolocacion.md)). Firma un token de servicio `svc-relocation` con el secreto JWT. Necesita la cadena del Data Lake desplegada (ingesta, refinado y marts) y analytics, availability y relocation-orders levantados: si el `dataUpTo` del mart de demanda tiene más de 30 minutos, no decide nada.
+
+```
+./mvnw package -pl lambdas/relocation -am -DskipTests
+cd infra/terraform
+terraform apply -var-file=localstack.tfvars -var deploy_ingest_lambda=true -var deploy_refinement_lambda=true \
+  -var deploy_marts_lambda=true -var deploy_relocation_lambda=true -var jwt_secret=$env:JWT_SECRET
+```
+
+Para la demo se pueden bajar los umbrales sin recompilar: `-var relocation_requests_above=2 -var relocation_available_below=3`. Las URLs de analytics y availability son `http://analytics:8090` y `http://availability:8083` por defecto (`analytics_url`, `availability_url`). Si analytics o availability fallan, la invocación consta como fallida y no se reintenta (`maximum_retry_attempts = 0`): la ejecución de 5 minutos después vuelve a calcularlo todo.
 
 ## En AWS Academy
 

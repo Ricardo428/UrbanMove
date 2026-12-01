@@ -166,3 +166,56 @@ variable "analytics_url" {
   type        = string
   default     = "http://analytics:8090"
 }
+
+variable "deploy_relocation_lambda" {
+  description = "true para crear la Lambda que detecta zonas con déficit y publica DemandHotspotDetected (ADR-012) y su programación cada 5 minutos. Necesita el jar compilado, jwt_secret, analytics con el mart de demanda al día y availability."
+  type        = bool
+  default     = false
+}
+
+variable "relocation_lambda_jar" {
+  description = "Ruta del jar de la Lambda de recolocación. Si es null se usa lambdas/relocation/target/relocation-lambda.jar."
+  type        = string
+  default     = null
+}
+
+variable "availability_url" {
+  description = "URL desde la que la Lambda de recolocación llama a availability. El valor por defecto es el nombre del servicio en la red de Docker Compose."
+  type        = string
+  default     = "http://availability:8083"
+}
+
+# La regla de la sección 8.3 del enunciado: "más de 10 peticiones en la última hora y menos de 3 disponibles".
+variable "relocation_requests_above" {
+  description = "Una zona es hotspot si sus peticiones de un tipo en la última hora superan este número."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.relocation_requests_above >= 0 && floor(var.relocation_requests_above) == var.relocation_requests_above
+    error_message = "relocation_requests_above debe ser un entero mayor o igual que 0."
+  }
+}
+
+variable "relocation_available_below" {
+  description = "Una zona es hotspot si sus vehículos disponibles de ese tipo están por debajo de este número."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.relocation_available_below >= 1 && floor(var.relocation_available_below) == var.relocation_available_below
+    error_message = "relocation_available_below debe ser un entero mayor o igual que 1."
+  }
+}
+
+variable "relocation_max_data_age_minutes" {
+  description = "Si el dataUpTo del mart de demanda es más antiguo que esto, la Lambda de recolocación no decide: el mart está parado (ADR-012)."
+  type        = number
+  default     = 30
+
+  # Por debajo de 5 fallaría aunque todo funcione: refinado y marts se ejecutan cada minuto y tardan en encadenarse.
+  validation {
+    condition     = var.relocation_max_data_age_minutes >= 5 && floor(var.relocation_max_data_age_minutes) == var.relocation_max_data_age_minutes
+    error_message = "relocation_max_data_age_minutes debe ser un entero mayor o igual que 5."
+  }
+}

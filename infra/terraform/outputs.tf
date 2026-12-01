@@ -32,3 +32,8 @@ output "marts_lambda_name" {
   description = "Nombre de la Lambda de data marts (vacío si no está desplegada)."
   value       = one(aws_lambda_function.marts[*].function_name)
 }
+
+output "relocation_lambda_name" {
+  description = "Nombre de la Lambda de recolocación (vacío si no está desplegada)."
+  value       = one(aws_lambda_function.relocation[*].function_name)
+}

@@ -97,7 +97,7 @@ El gateway todavía no reenvía `analytics`, `relocation-orders` ni `maintenance
    | `detection` | por cada `RideFinished` | Publica `VehicleBatteryLow` si la batería queda baja ([ADR-011](docs/adr-011-lambda-deteccion-mantenimiento.md)) | `deploy_detection_lambda` |
    | `refinement` | cada minuto | Valida `raw/` hacia `trusted/` y construye `curated/` ([ADR-013](docs/adr-013-capas-data-lake-y-data-marts.md)) | `deploy_refinement_lambda` |
    | `marts` | cada minuto | Sustituye la ventana reciente de cada data mart en Analytics ([ADR-013](docs/adr-013-capas-data-lake-y-data-marts.md)) | `deploy_marts_lambda` |
-   | `relocation` | cada 5 minutos | Detecta zonas con déficit y publica `DemandHotspotDetected` ([ADR-012](docs/adr-012-lambda-recolocacion.md)) | (pendiente: el código está, falta su Terraform) |
+   | `relocation` | cada 5 minutos | Detecta zonas con déficit y publica `DemandHotspotDetected` ([ADR-012](docs/adr-012-lambda-recolocacion.md)) | `deploy_relocation_lambda` |
 
    Cada una se explica, con su comando de despliegue y cómo comprobarla, en [infra/terraform/README.md](infra/terraform/README.md). El camino del dato completo, de un evento a un data mart, es `ingestion` → `refinement` → `marts`, y los tres necesitan estar desplegados y analytics levantado.
 
@@ -158,4 +158,4 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 
 Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, la web de usuarios con su gateway y el CI (Maven y formato de Terraform).
 
-Pendiente: despliegue de la Lambda de recolocación con Terraform, `GET /overview` y `GET /system-health` de Analytics, rutas del gateway para analytics y las órdenes, apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.
+Pendiente: `GET /overview` y `GET /system-health` de Analytics, rutas del gateway para analytics y las órdenes, apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.
