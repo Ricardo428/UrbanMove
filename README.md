@@ -75,6 +75,8 @@ El gateway reenvía las rutas `/api/v1/<servicio>` de los 11 servicios (puerto 8
 
    La web de usuarios queda en http://localhost:8080. Para tener zonas y vehículos de prueba, ejecuta `apps/web/seed.sh` (usa el ADMIN del `.env`).
 
+   El dashboard operativo está en http://localhost:8080/dashboard.html y se entra con ese mismo ADMIN. Qué muestra cada panel y de dónde sale cada dato está en [docs/dashboard.md](docs/dashboard.md).
+
    Identity necesita `JWT_SECRET` (al menos 32 caracteres) en el `.env`, que ya trae un valor de desarrollo en `.env.example`. Si defines también `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`, identity crea ese usuario ADMIN al arrancar, y con él se dan de alta los usuarios de mantenimiento y otros administradores.
 
    Prueba rápida del flujo de identity:
@@ -143,6 +145,7 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 - [Máquina de estados del recurso](docs/states.md)
 - [Propiedad de los datos](docs/data-ownership.md)
 - [Tolerancia a fallos y fallos simulados](docs/fallos-simulados.md)
+- [Dashboard operativo: paneles y fuentes de cada indicador](docs/dashboard.md)
 - [Contratos de API](docs/apis/)
 - [ADR-001: stack tecnológico](docs/adr-001-stack.md)
 - [ADR-002: reservas atómicas](docs/adr-002-reservations.md)
