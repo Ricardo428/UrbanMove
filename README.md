@@ -119,6 +119,8 @@ Las pruebas de los servicios con base de datos (como Analytics) usan Testcontain
 
 Con el sistema levantado (paso 5), `apps/web/smoke-test.sh` comprueba las rutas del gateway y `apps/web/e2e-flow.sh` recorre el flujo de usuario completo (registro, reserva, viaje y fin) mostrando los eventos que genera detrás. Ambos aceptan la URL base como argumento (por defecto http://localhost:8080).
 
+Los dos fallos simulados se ejecutan con `scripts/fallo-historial-caido.sh` y `scripts/fallo-marts-analytics-caido.sh`; cada uno para un contenedor, comprueba que el sistema aguanta y lo vuelve a arrancar. Qué demuestran y cómo explicarlos está en [docs/fallos-simulados.md](docs/fallos-simulados.md).
+
 El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el formato y la validez del Terraform en cada push y pull request a main.
 
 ## Estructura del repositorio
@@ -131,6 +133,7 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 | `libs/events-contract/` | Sobre y payloads de los eventos, compartidos por servicios y Lambdas |
 | `libs/messaging/` | Outbox, publicación en SNS y consumo idempotente desde SQS para los servicios |
 | `apps/` | `web/`: app de usuarios, gateway nginx y scripts de datos de prueba y de humo. Las apps de mantenimiento y el dashboard están pendientes |
+| `scripts/` | Los dos fallos simulados de la demo (historial caído y marts con Analytics caído) y sus funciones comunes |
 | `infra/` | Script de inicialización de PostgreSQL y terraform/ con la infraestructura de AWS (SNS, SQS, S3, Lambdas y EventBridge) |
 | `docs/` | Arquitectura, contratos de API y de eventos, estados y ADR |
 
@@ -139,6 +142,7 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 - [Contratos de eventos](docs/events.md)
 - [Máquina de estados del recurso](docs/states.md)
 - [Propiedad de los datos](docs/data-ownership.md)
+- [Tolerancia a fallos y fallos simulados](docs/fallos-simulados.md)
 - [Contratos de API](docs/apis/)
 - [ADR-001: stack tecnológico](docs/adr-001-stack.md)
 - [ADR-002: reservas atómicas](docs/adr-002-reservations.md)
@@ -156,6 +160,6 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, la web de usuarios con su gateway (con las rutas de todos los servicios) y el CI (Maven y formato de Terraform).
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, la web de usuarios con su gateway (con las rutas de todos los servicios), dos fallos simulados con su script y el CI (Maven y formato de Terraform).
 
-Pendiente: apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.
+Pendiente: apps de mantenimiento y dashboard.
