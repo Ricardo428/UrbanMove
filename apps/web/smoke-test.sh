@@ -223,6 +223,14 @@ check "modificar un perfil dado de baja" 403 PUT "$PROFILE" "$PROFILE_JSON" "$TO
 check_body "tras la baja el perfil está INACTIVE" "$PROFILE" "$TOKEN" '"status":"INACTIVE"'
 check_body "la baja es lógica: los datos siguen" "$PROFILE" "$TOKEN" '"firstName":"Ana María"'
 
+# Servicios de operación (analytics y las dos órdenes). El usuario de esta ejecución no es de operación:
+# un 401 sin token y un 403 con el suyo prueban que la petición llega al servicio y que este la rechaza.
+# Un 502 o un 404 sería que al gateway le falta la ruta o que el servicio no está levantado.
+for route in analytics/overview analytics/system-health maintenance-orders relocation-orders relocation-orders/summary; do
+    check "$route sin token" 401 GET "/api/v1/$route"
+    check "$route con un usuario normal" 403 GET "/api/v1/$route" "" "$TOKEN"
+done
+
 if [ "$failures" -gt 0 ]; then
     echo "$failures prueba(s) fallida(s)"
     exit 1

@@ -25,7 +25,7 @@ Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Pr
 | maintenance-orders | 8092 | Órdenes de mantenimiento | [api-maintenance-orders](docs/apis/api-maintenance-orders.md) |
 | web (gateway) | 8080 | App de usuarios y proxy de `/api/v1/...` | |
 
-El gateway todavía no reenvía `analytics`, `relocation-orders` ni `maintenance-orders`: por ahora se llaman directamente por su puerto.
+El gateway reenvía las rutas `/api/v1/<servicio>` de los 11 servicios (puerto 8080); los puertos propios solo hacen falta para depurar.
 
 ## Requisitos
 
@@ -156,6 +156,6 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, la web de usuarios con su gateway y el CI (Maven y formato de Terraform).
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, la web de usuarios con su gateway (con las rutas de todos los servicios) y el CI (Maven y formato de Terraform).
 
-Pendiente: rutas del gateway para analytics y las órdenes, apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.
+Pendiente: apps de mantenimiento y dashboard, y los fallos simulados con su evidencia.
