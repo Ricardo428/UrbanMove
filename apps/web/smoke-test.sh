@@ -231,6 +231,49 @@ for route in analytics/overview analytics/system-health maintenance-orders reloc
     check "$route con un usuario normal" 403 GET "/api/v1/$route" "" "$TOKEN"
 done
 
+# Dashboard operativo (tareas 6b-6e): la página, sus módulos y cada consulta que hace.
+for file in dashboard.html dashboard.js admin.js dash-view.js dash-live.js dash-balance.js dash-health.js dash-trends.js; do
+    check "se sirve $file" 200 GET "/$file"
+done
+DASHBOARD_QUERIES="analytics/overview analytics/system-health analytics/demand?windowMinutes=60 analytics/demand/series
+analytics/rides analytics/rides?groupBy=route analytics/reservations analytics/maintenance analytics/operations analytics/marts"
+for query in $DASHBOARD_QUERIES; do
+    check "dashboard: $query con un usuario normal" 403 GET "/api/v1/$query" "" "$TOKEN"
+done
+
+# Con el ADMIN inicial (del entorno o de .env, como seed.sh), todas las consultas del dashboard responden.
+# Sin esas variables se salta: el resto de la prueba no necesita un ADMIN.
+ENV_FILE="$(dirname "$0")/../../.env"
+read_env_var() {
+    [ -f "$ENV_FILE" ] || return 0
+    sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+ADMIN_EMAIL="${BOOTSTRAP_ADMIN_EMAIL:-$(read_env_var BOOTSTRAP_ADMIN_EMAIL)}"
+ADMIN_PASSWORD="${BOOTSTRAP_ADMIN_PASSWORD:-$(read_env_var BOOTSTRAP_ADMIN_PASSWORD)}"
+if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
+    ADMIN_TOKEN=$(printf '{"email":"%s","password":"%s"}' "$ADMIN_EMAIL" "$ADMIN_PASSWORD" |
+        curl -s --max-time 10 -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/identity/login" |
+        sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+    if [ -n "$ADMIN_TOKEN" ]; then
+        for query in $DASHBOARD_QUERIES zones availability; do
+            check "dashboard: $query con ADMIN" 200 GET "/api/v1/$query" "" "$ADMIN_TOKEN"
+        done
+        # /overview responde aunque un dueño esté caído; aquí, con todo levantado, las tres fuentes deben estar UP.
+        if curl -s --max-time 10 -H "Authorization: Bearer $ADMIN_TOKEN" "$BASE_URL/api/v1/analytics/overview" |
+            grep -q '"sources":{"availability":"UP","maintenance-orders":"UP","relocation-orders":"UP"}'; then
+            echo "OK    /overview: las tres fuentes responden"
+        else
+            echo "FALLO /overview: alguna fuente no responde"
+            failures=$((failures + 1))
+        fi
+    else
+        echo "FALLO el login del ADMIN no devolvió token"
+        failures=$((failures + 1))
+    fi
+else
+    echo "AVISO sin BOOTSTRAP_ADMIN_EMAIL y BOOTSTRAP_ADMIN_PASSWORD: se saltan las consultas del dashboard con ADMIN"
+fi
+
 if [ "$failures" -gt 0 ]; then
     echo "$failures prueba(s) fallida(s)"
     exit 1
