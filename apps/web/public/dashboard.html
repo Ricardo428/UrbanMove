@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UrbanMove · Dashboard operativo</title>
+    <link rel="icon" href="data:,">
+    <style>
+        /* Colores por función (texto, superficie, estados). El modo oscuro cambia solo estos valores. */
+        :root {
+            color-scheme: light;
+            --surface-0: #f6f6f4;
+            --surface-1: #ffffff;
+            --border: #e2e2de;
+            --text-primary: #191919;
+            --text-secondary: #5f5f5f;
+            --accent: #257de0;
+            --good: #0a7d1c;
+            --critical: #c22f30;
+            --warning-text: #8a5a00;
+            --bar: #257de0;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                color-scheme: dark;
+                --surface-0: #121212;
+                --surface-1: #1c1c1c;
+                --border: #333333;
+                --text-primary: #efefef;
+                --text-secondary: #a3a3a3;
+                --accent: #338ced;
+                --good: #2fbf48;
+                --critical: #ef6a6b;
+                --warning-text: #f2b84b;
+                --bar: #338ced;
+            }
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: system-ui, sans-serif; margin: 0; background: var(--surface-0); color: var(--text-primary);
+            line-height: 1.4;
+        }
+        header {
+            display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: baseline; justify-content: space-between;
+            padding: 1rem 1.5rem; background: var(--surface-1); border-bottom: 1px solid var(--border);
+        }
+        header h1 { font-size: 1.25rem; margin: 0; }
+        main { max-width: 72rem; margin: 0 auto; padding: 1rem 1.5rem 3rem; display: grid; gap: 1.5rem; }
+        h2 { font-size: 1.1rem; margin: 0 0 0.25rem; }
+        h3 { font-size: 0.95rem; margin: 1rem 0 0.5rem; }
+        .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; }
+        .card > .hint:first-of-type { margin-top: 0; }
+        .hint { font-size: 0.85rem; color: var(--text-secondary); margin: 0.25rem 0 0.75rem; }
+        .result { min-height: 1.2em; font-size: 0.9rem; margin: 0.5rem 0 0; color: var(--good); }
+        .result:empty { display: none; }
+        .result.error, .hint.error { color: var(--critical); }
+        .stack { display: grid; gap: 1.5rem; }
+        .grid-2 { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+        form.login { display: grid; gap: 0.5rem; max-width: 20rem; }
+        button { font: inherit; padding: 0.3rem 0.8rem; cursor: pointer; }
+        label { font-size: 0.9rem; }
+
+        /* Fichas de un número (stat tile): etiqueta, valor y cambio desde la recarga anterior. */
+        .tiles { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); margin: 0; }
+        .tile { border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem 0.75rem; }
+        .tile dt { font-size: 0.8rem; color: var(--text-secondary); }
+        .tile dd { margin: 0.1rem 0 0; font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .delta { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); margin-left: 0.35rem; }
+
+        /* Tablas: números alineados a la derecha y con cifras de ancho fijo para compararlos en columna. */
+        .table-wrap { overflow-x: auto; }
+        table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+        th, td { text-align: left; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        th { font-weight: 600; color: var(--text-secondary); font-size: 0.8rem; }
+        td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+
+        /* Estado: siempre icono + texto, nunca solo color. */
+        .status { font-weight: 600; white-space: nowrap; }
+        .status.up, .status.balanced { color: var(--good); }
+        .status.down, .status.deficit { color: var(--critical); }
+        .status.excess { color: var(--warning-text); }
+
+        /* Barra horizontal dentro de una celda: el largo es la magnitud, el número va al lado. */
+        .bar-cell { display: flex; align-items: center; gap: 0.5rem; min-width: 10rem; }
+        .bar { height: 0.6rem; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 1px; }
+
+        .filters { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-bottom: 0.5rem; }
+        .filters label { display: grid; gap: 0.2rem; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>UrbanMove · Dashboard operativo</h1>
+        <div id="dash-user" hidden>
+            <span id="dash-whoami"></span>
+            <button id="dash-logout" type="button">Cerrar sesión</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- Sin sesión de ADMIN: entrar. -->
+        <section id="dash-login" class="card" hidden>
+            <h2>Iniciar sesión</h2>
+            <p class="hint">El dashboard es solo para administradores (rol ADMIN).</p>
+            <form id="dash-login-form" class="login">
+                <label>Email <input name="email" type="email" required autocomplete="email"></label>
+                <label>Contraseña <input name="password" type="password" required autocomplete="current-password"></label>
+                <button type="submit">Entrar</button>
+            </form>
+            <p id="dash-login-result" class="result" aria-live="polite"></p>
+        </section>
+
+        <!-- La pestaña ya tenía la sesión de otro rol (por ejemplo, de la app de usuarios). -->
+        <section id="dash-forbidden" class="card" hidden>
+            <h2>Sin acceso</h2>
+            <p>Has iniciado sesión con un usuario que no es administrador. Cierra sesión y entra con una cuenta ADMIN.</p>
+        </section>
+
+        <!-- Con sesión de ADMIN: los paneles. Cada uno carga y falla por su cuenta. -->
+        <div id="dash-panels" hidden>
+            <div class="stack">
+
+            <section class="card" aria-labelledby="live-title">
+                <h2 id="live-title">Ahora mismo</h2>
+                <p class="hint">En vivo: Analytics pregunta a cada servicio dueño en el momento (<code>/overview</code>).
+                    Se recarga cada 10 s; entre paréntesis, el cambio desde la recarga anterior.
+                    <span id="live-updated"></span></p>
+                <p id="live-sources" class="hint"></p>
+
+                <h3>Flota por estado</h3>
+                <dl id="fleet-tiles" class="tiles"></dl>
+
+                <h3>Flota por zona</h3>
+                <div class="table-wrap"><table id="fleet-zones"></table></div>
+
+                <div class="grid-2">
+                    <div>
+                        <h3>Órdenes de mantenimiento</h3>
+                        <dl id="orders-maintenance" class="tiles"></dl>
+                    </div>
+                    <div>
+                        <h3>Órdenes de recolocación</h3>
+                        <dl id="orders-relocation" class="tiles"></dl>
+                    </div>
+                </div>
+                <p id="live-result" class="result" aria-live="polite"></p>
+            </section>
+
+            <div class="grid-2">
+                <section class="card" aria-labelledby="balance-title">
+                    <h2 id="balance-title">Zonas con déficit o exceso</h2>
+                    <p class="hint">Disponibles ahora (Availability) frente a peticiones de la última hora (mart de demanda).
+                        Déficit: más peticiones que disponibles. Exceso: sobran al menos 3.
+                        <span id="balance-updated"></span></p>
+                    <div class="table-wrap"><table id="balance-table"></table></div>
+                    <p id="balance-result" class="result" aria-live="polite"></p>
+                </section>
+
+                <section class="card" aria-labelledby="health-title">
+                    <h2 id="health-title">Salud del sistema</h2>
+                    <p class="hint">Servicios según su <code>/actuator/health</code> y mensajes en las dead-letter queues
+                        (<code>/system-health</code>). <span id="health-updated"></span></p>
+                    <dl id="health-tiles" class="tiles"></dl>
+                    <h3>Servicios</h3>
+                    <div class="table-wrap"><table id="health-services"></table></div>
+                    <h3>Eventos fallidos por cola</h3>
+                    <div class="table-wrap"><table id="health-dlq"></table></div>
+                    <p id="health-result" class="result" aria-live="polite"></p>
+                </section>
+            </div>
+
+            <section class="card" aria-labelledby="trends-title">
+                <h2 id="trends-title">Tendencias</h2>
+                <p class="hint">Data marts de Analytics, que construye la Lambda de marts desde el Data Lake cada minuto.
+                    Cada tabla dice de qué hora son sus datos. Se recargan cada 60 s.</p>
+                <form id="trends-filters" class="filters">
+                    <label>Desde <input name="from" type="datetime-local" required></label>
+                    <label>Hasta <input name="to" type="datetime-local" required></label>
+                    <label>Zona
+                        <select name="zoneId"><option value="">Todas</option></select>
+                    </label>
+                    <label>Tipo
+                        <select name="vehicleType">
+                            <option value="">Todos</option>
+                            <option value="BIKE">Bicicletas</option>
+                            <option value="SCOOTER">Patinetes</option>
+                        </select>
+                    </label>
+                    <button type="submit">Consultar</button>
+                </form>
+                <p id="trends-result" class="result" aria-live="polite"></p>
+
+                <h3>Estado de los marts</h3>
+                <div class="table-wrap"><table id="marts-status"></table></div>
+
+                <h3>Demanda por hora</h3>
+                <p id="demand-meta" class="hint"></p>
+                <div class="table-wrap"><table id="demand-table"></table></div>
+
+                <h3>Viajes por hora</h3>
+                <p id="rides-meta" class="hint"></p>
+                <div class="table-wrap"><table id="rides-table"></table></div>
+
+                <h3>Rutas más frecuentes</h3>
+                <div class="table-wrap"><table id="routes-table"></table></div>
+
+                <h3>Reservas por día</h3>
+                <p id="reservations-meta" class="hint"></p>
+                <div class="table-wrap"><table id="reservations-table"></table></div>
+
+                <h3>Mantenimiento por día</h3>
+                <p id="maintenance-meta" class="hint"></p>
+                <div class="table-wrap"><table id="maintenance-table"></table></div>
+
+                <h3>Recolocación por día</h3>
+                <p id="operations-meta" class="hint"></p>
+                <div class="table-wrap"><table id="operations-table"></table></div>
+            </section>
+
+            </div>
+        </div>
+    </main>
+
+    <script type="module" src="dashboard.js"></script>
+</body>
+</html>
