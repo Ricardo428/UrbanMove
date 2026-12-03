@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Flujo de usuario de extremo a extremo (sección 11.1 del enunciado), a través del gateway como la web,
-# y la evidencia de lo que pasa detrás: eventos en las outbox, quién los consume, la cola del Data Lake y el historial.
+# y la evidencia de lo que pasa detrás: eventos en las outbox, quién los consume, su copia en el Data Lake (raw/) y el historial.
 # Cada paso lleva su propio X-Correlation-Id (e2e-<hora>-<paso>) para seguirlo por los servicios y los logs.
 # Requiere el sistema levantado, terraform apply y seed.sh. Uso: apps/web/e2e-flow.sh [url-base]
 set -u
@@ -38,11 +38,18 @@ sql() {
     docker exec -e QUERY="$2" urbanmove-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$0" -AtF " | " -c "$QUERY"' "$1"
 }
 
-queue_size() {
-    docker exec urbanmove-localstack awslocal sqs get-queue-attributes \
-        --queue-url "http://localhost:4566/000000000000/urbanmove-$1" \
-        --attribute-names ApproximateNumberOfMessages \
-        --query Attributes.ApproximateNumberOfMessages --output text 2>/dev/null
+# in_datalake <tipo> <eventId>: la Lambda de ingesta copia cada evento a
+# raw/event_date=.../event_type=<tipo>/source=.../<eventId>.json (ADR-010). Se le dan unos segundos.
+in_datalake() {
+    for _ in $(seq 1 20); do
+        if docker exec urbanmove-localstack awslocal s3 ls "s3://urbanmove-datalake/raw/" --recursive 2>/dev/null |
+            grep -q "event_type=$1/.*/$2.json"; then
+            ok "Data Lake: $1 guardado en raw/ (…/$2.json)"
+            return
+        fi
+        sleep 1
+    done
+    fail "Data Lake: $1 ($2) no aparece en raw/ (¿desplegada la Lambda de ingesta? deploy_ingest_lambda=true)"
 }
 
 # wait_for <descripción> <ruta> <texto> <token>: los efectos de un evento llegan un momento después.
@@ -56,8 +63,6 @@ wait_for() {
     done
     fail "$1: $2 no llega a contener $3"
 }
-
-DATALAKE_BEFORE=$(queue_size datalake-ingest)
 
 echo "1. El usuario se registra e inicia sesión (identity)"
 EMAIL="e2e-$(date +%s)@urbanmove.test"
@@ -145,13 +150,9 @@ RIDE_FINISHED_EVENT="$EVENT_ID"
 consumed availability_db RideFinished
 consumed history_db RideFinished
 
-# La Lambda de ingesta no está desplegada en local: sus mensajes se acumulan en la cola.
-DATALAKE_AFTER=$(queue_size datalake-ingest)
-if [ -n "$DATALAKE_AFTER" ] && [ $((DATALAKE_AFTER - DATALAKE_BEFORE)) -ge 4 ]; then
-    ok "cola urbanmove-datalake-ingest: $DATALAKE_BEFORE → $DATALAKE_AFTER mensajes (esperan al consumidor del Data Lake)"
-else
-    fail "cola urbanmove-datalake-ingest: '$DATALAKE_BEFORE' → '$DATALAKE_AFTER', se esperaban al menos 4 más"
-fi
+# Los mismos eventos llegan al Data Lake por su propia cola (urbanmove-datalake-ingest) y la Lambda de ingesta.
+in_datalake UserRegistered "$USER_REGISTERED_EVENT"
+in_datalake RideFinished "$RIDE_FINISHED_EVENT"
 
 echo "7. Consulta su historial (history, alimentado por eventos)"
 wait_for "RideFinished → history lo guarda en el historial del usuario" \

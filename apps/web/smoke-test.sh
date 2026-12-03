@@ -232,7 +232,7 @@ for route in analytics/overview analytics/system-health maintenance-orders reloc
 done
 
 # Dashboard operativo (tareas 6b-6e): la página, sus módulos y cada consulta que hace.
-for file in dashboard.html dashboard.js admin.js dash-view.js dash-live.js dash-balance.js dash-health.js dash-trends.js; do
+for file in ops.css dashboard.html dashboard.js admin.js dash-view.js dash-live.js dash-balance.js dash-health.js dash-trends.js; do
     check "se sirve $file" 200 GET "/$file"
 done
 DASHBOARD_QUERIES="analytics/overview analytics/system-health analytics/demand?windowMinutes=60 analytics/demand/series
@@ -272,6 +272,30 @@ if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
     fi
 else
     echo "AVISO sin BOOTSTRAP_ADMIN_EMAIL y BOOTSTRAP_ADMIN_PASSWORD: se saltan las consultas del dashboard con ADMIN"
+fi
+
+# App de mantenimiento: la página, sus módulos y, con el operario de prueba de seed.sh, las listas que carga.
+for file in maintenance.html maintenance.js mnt-common.js mnt-maintenance.js mnt-relocation.js; do
+    check "se sirve $file" 200 GET "/$file"
+done
+OPERATOR_EMAIL="${DEMO_MAINTENANCE_EMAIL:-$(read_env_var DEMO_MAINTENANCE_EMAIL)}"
+OPERATOR_PASSWORD="${DEMO_MAINTENANCE_PASSWORD:-$(read_env_var DEMO_MAINTENANCE_PASSWORD)}"
+if [ -n "$OPERATOR_EMAIL" ] && [ -n "$OPERATOR_PASSWORD" ]; then
+    OPERATOR_TOKEN=$(printf '{"email":"%s","password":"%s"}' "$OPERATOR_EMAIL" "$OPERATOR_PASSWORD" |
+        curl -s --max-time 10 -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/v1/identity/login" |
+        sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+    if [ -n "$OPERATOR_TOKEN" ]; then
+        for query in maintenance-orders relocation-orders "availability?zoneId=zone-norte&type=BIKE" identity/validate; do
+            check "mantenimiento: $query con el operario" 200 GET "/api/v1/$query" "" "$OPERATOR_TOKEN"
+        done
+        # Lo que solo hace un ADMIN sigue cerrado para el operario.
+        check "mantenimiento: el operario no ve /overview" 403 GET "/api/v1/analytics/overview" "" "$OPERATOR_TOKEN"
+    else
+        echo "FALLO el login del operario no devolvió token (¿ejecutaste seed.sh?)"
+        failures=$((failures + 1))
+    fi
+else
+    echo "AVISO sin DEMO_MAINTENANCE_EMAIL y DEMO_MAINTENANCE_PASSWORD: se saltan las consultas del operario"
 fi
 
 if [ "$failures" -gt 0 ]; then

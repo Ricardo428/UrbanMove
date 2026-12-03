@@ -61,6 +61,24 @@ login_as_admin() {
     echo "OK    sesión de ADMIN iniciada"
 }
 
+# Operario de mantenimiento para la app de mantenimiento: solo un ADMIN puede crear cuentas MAINTENANCE.
+# Se crea si DEMO_MAINTENANCE_EMAIL y DEMO_MAINTENANCE_PASSWORD están en el entorno o en .env.
+create_operator() {
+    local email="${DEMO_MAINTENANCE_EMAIL:-$(read_env_var DEMO_MAINTENANCE_EMAIL)}"
+    local password="${DEMO_MAINTENANCE_PASSWORD:-$(read_env_var DEMO_MAINTENANCE_PASSWORD)}"
+    if [ -z "$email" ] || [ -z "$password" ]; then
+        echo "AVISO sin DEMO_MAINTENANCE_EMAIL y DEMO_MAINTENANCE_PASSWORD: no se crea el operario de mantenimiento"
+        return 0
+    fi
+    request POST "/api/v1/identity/users" \
+        "{\"email\":\"$(json_escape "$email")\",\"password\":\"$(json_escape "$password")\",\"role\":\"MAINTENANCE\"}"
+    case "$response_status" in
+        201) echo "OK    operario de mantenimiento creado" ;;
+        409) echo "OK    el operario de mantenimiento ya existía" ;;
+        *) fail "crear el operario de mantenimiento respondió $response_status" ;;
+    esac
+}
+
 # create_zone <id> <nombre> <permite aparcar> <lat> <lon> <radio en metros>
 create_zone() {
     local id="$1" name="$2" parking="$3" lat="$4" lon="$5" radius="$6"
@@ -109,6 +127,7 @@ wait_until_new_vehicles_are_available() {
 }
 
 login_as_admin
+create_operator
 
 create_zone zone-centro "Centro" true 28.1235 -15.4363 800
 create_zone zone-norte "Norte" true 28.1500 -15.4300 700
