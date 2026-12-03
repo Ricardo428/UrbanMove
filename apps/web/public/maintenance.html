@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UrbanMove · App de mantenimiento</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="ops.css">
+</head>
+<body>
+    <header>
+        <h1>UrbanMove · App de mantenimiento</h1>
+        <div id="mnt-user" hidden>
+            <span id="mnt-whoami"></span>
+            <button id="mnt-logout" type="button">Cerrar sesión</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- Sin sesión de MAINTENANCE: entrar. -->
+        <section id="mnt-login" class="card" hidden>
+            <h2>Iniciar sesión</h2>
+            <p class="hint">La app es para operarios de mantenimiento (rol MAINTENANCE). Las cuentas las crea un ADMIN.</p>
+            <form id="mnt-login-form" class="login">
+                <label>Email <input name="email" type="email" required autocomplete="email"></label>
+                <label>Contraseña <input name="password" type="password" required autocomplete="current-password"></label>
+                <button type="submit">Entrar</button>
+            </form>
+            <p id="mnt-login-result" class="result" aria-live="polite"></p>
+        </section>
+
+        <!-- La pestaña ya tenía la sesión de otro rol (por ejemplo, de la app de usuarios o del dashboard). -->
+        <section id="mnt-forbidden" class="card" hidden>
+            <h2>Sin acceso</h2>
+            <p>Has iniciado sesión con un usuario que no es de mantenimiento. Cierra sesión y entra con una cuenta MAINTENANCE.</p>
+        </section>
+
+        <!-- Con sesión de MAINTENANCE: las dos listas de trabajo. Cada una carga y falla por su cuenta. -->
+        <div id="mnt-panels" class="stack" hidden>
+
+            <section class="card" aria-labelledby="mo-title">
+                <h2 id="mo-title">Órdenes de mantenimiento</h2>
+                <p class="hint">Las crea el sistema cuando detecta un recurso con batería baja (Lambda de detección →
+                    <code>VehicleBatteryLow</code>). Pasos: retirar el recurso, registrar la tarea y devolverlo al servicio.
+                    Se recarga cada 10 s. <span id="mo-updated"></span></p>
+                <div class="filters">
+                    <label>Mostrar
+                        <select id="mo-filter">
+                            <option value="ACTIVE">Pendientes y en curso</option>
+                            <option value="OPEN">Abiertas</option>
+                            <option value="WITHDRAWN">Retiradas</option>
+                            <option value="IN_PROGRESS">En tarea</option>
+                            <option value="COMPLETED">Completadas</option>
+                            <option value="ALL">Todas</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="table-wrap"><table id="mo-table"></table></div>
+                <p id="mo-result" class="result" aria-live="polite"></p>
+            </section>
+
+            <section class="card" aria-labelledby="ro-title">
+                <h2 id="ro-title">Órdenes de recolocación</h2>
+                <p class="hint">Las crea el sistema cuando una zona tiene déficit (Lambda de recolocación →
+                    <code>DemandHotspotDetected</code>). Pasos: recoger recursos en la zona origen y dejarlos en la zona destino.
+                    Se recarga cada 10 s. <span id="ro-updated"></span></p>
+                <div class="filters">
+                    <label>Mostrar
+                        <select id="ro-filter">
+                            <option value="ACTIVE">Pendientes y en curso</option>
+                            <option value="OPEN">Abiertas</option>
+                            <option value="IN_PROGRESS">En curso</option>
+                            <option value="COMPLETED">Completadas</option>
+                            <option value="CANCELLED">Canceladas</option>
+                            <option value="ALL">Todas</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="table-wrap"><table id="ro-table"></table></div>
+
+                <!-- Selección de recursos para recoger: se abre desde una fila. -->
+                <form id="ro-pickup" class="pickup" hidden>
+                    <h3 id="ro-pickup-title"></h3>
+                    <p id="ro-pickup-hint" class="hint"></p>
+                    <fieldset id="ro-pickup-list"></fieldset>
+                    <div class="buttons">
+                        <button type="submit">Recoger los marcados</button>
+                        <button id="ro-pickup-close" type="button">Cerrar</button>
+                    </div>
+                </form>
+                <p id="ro-result" class="result" aria-live="polite"></p>
+            </section>
+
+        </div>
+    </main>
+
+    <script type="module" src="maintenance.js"></script>
+</body>
+</html>

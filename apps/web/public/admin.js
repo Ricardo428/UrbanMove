@@ -1,28 +1,37 @@
-// Lo que comparten los paneles del dashboard: saber si hay una sesión de ADMIN y recargarse cada cierto tiempo.
+// Lo que comparten las páginas de operación (dashboard y app de mantenimiento): saber si la sesión es del rol
+// de la página y recargarse cada cierto tiempo.
 import { session } from "./session.js";
 
+export function hasRole(role) {
+    return session.current()?.role === role;
+}
+
 export function isAdmin() {
-    return session.current()?.role === "ADMIN";
+    return hasRole("ADMIN");
 }
 
 /**
- * Llama a onStart cuando empieza una sesión de ADMIN y a onStop cuando termina (logout, token caducado).
- * Si la pestaña ya tenía sesión de ADMIN, onStart se llama enseguida. Cada panel se engancha aquí por su cuenta.
+ * Llama a onStart cuando empieza una sesión con ese rol y a onStop cuando termina (logout, token caducado).
+ * Si la pestaña ya tenía esa sesión, onStart se llama enseguida. Cada panel se engancha aquí por su cuenta.
  */
-export function onAdminChange(onStart, onStop) {
+export function onRoleChange(role, onStart, onStop) {
     let active = false;
     const check = () => {
-        const nowAdmin = isAdmin();
-        if (nowAdmin && !active) {
+        const nowActive = hasRole(role);
+        if (nowActive && !active) {
             active = true;
             onStart();
-        } else if (!nowAdmin && active) {
+        } else if (!nowActive && active) {
             active = false;
             onStop();
         }
     };
     window.addEventListener("session-changed", check);
     check();
+}
+
+export function onAdminChange(onStart, onStop) {
+    onRoleChange("ADMIN", onStart, onStop);
 }
 
 /**
