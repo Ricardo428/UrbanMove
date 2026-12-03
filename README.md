@@ -77,6 +77,8 @@ El gateway reenvía las rutas `/api/v1/<servicio>` de los 11 servicios (puerto 8
 
    El dashboard operativo está en http://localhost:8080/dashboard.html y se entra con ese mismo ADMIN. Qué muestra cada panel y de dónde sale cada dato está en [docs/dashboard.md](docs/dashboard.md).
 
+   La app de mantenimiento está en http://localhost:8080/maintenance.html y se entra con una cuenta `MAINTENANCE`. Solo un ADMIN puede crearlas (`POST /api/v1/identity/users`): si defines `DEMO_MAINTENANCE_EMAIL` y `DEMO_MAINTENANCE_PASSWORD` en el `.env`, `seed.sh` crea ese operario. Desde la app se retiran, se recargan o reparan y se devuelven al servicio los recursos de las órdenes de mantenimiento, y se recogen y entregan los de las órdenes de recolocación.
+
    Identity necesita `JWT_SECRET` (al menos 32 caracteres) en el `.env`, que ya trae un valor de desarrollo en `.env.example`. Si defines también `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`, identity crea ese usuario ADMIN al arrancar, y con él se dan de alta los usuarios de mantenimiento y otros administradores.
 
    Prueba rápida del flujo de identity:
@@ -134,7 +136,7 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 | `libs/common/` | Código compartido por los servicios: validación del JWT, formato de error y `X-Correlation-Id` |
 | `libs/events-contract/` | Sobre y payloads de los eventos, compartidos por servicios y Lambdas |
 | `libs/messaging/` | Outbox, publicación en SNS y consumo idempotente desde SQS para los servicios |
-| `apps/` | `web/`: app de usuarios, gateway nginx y scripts de datos de prueba y de humo. Las apps de mantenimiento y el dashboard están pendientes |
+| `apps/` | `web/`: gateway nginx, app de usuarios (`index.html`), app de mantenimiento (`maintenance.html`), dashboard operativo (`dashboard.html`) y scripts de datos de prueba, de humo y del flujo de usuario |
 | `scripts/` | Los dos fallos simulados de la demo (historial caído y marts con Analytics caído) y sus funciones comunes |
 | `infra/` | Script de inicialización de PostgreSQL y terraform/ con la infraestructura de AWS (SNS, SQS, S3, Lambdas y EventBridge) |
 | `docs/` | Arquitectura, contratos de API y de eventos, estados y ADR |
@@ -163,6 +165,6 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, la web de usuarios con su gateway (con las rutas de todos los servicios), dos fallos simulados con su script y el CI (Maven y formato de Terraform).
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (Maven y formato de Terraform).
 
-Pendiente: apps de mantenimiento y dashboard.
+Pendiente: diagramas C4 y de secuencia, OpenAPI y el informe final en PDF.
