@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant EB as EventBridge (cada 5 min)
+    participant LR as Lambda de recolocación
+    participant AN as Analytics
+    participant A as Availability
+    participant B as SNS y colas SQS
+    participant RO as Relocation Orders
+    actor O as Operario
+
+    EB->>LR: dispara la ejecución
+    LR->>AN: GET /analytics/demand?windowMinutes=60
+    AN-->>LR: peticiones por zona y tipo + dataUpTo
+    Note over LR: si dataUpTo tiene más de 30 min, termina con error
+    LR->>A: GET /availability?type=BIKE y SCOOTER
+    A-->>LR: vehículos AVAILABLE por zona
+    Note over LR: hotspot si peticiones > 10 y disponibles < 3
+    LR->>B: DemandHotspotDetected por zona y tipo
+    B->>RO: cola de Relocation Orders
+    RO->>A: GET /availability?type=... (recuento actual)
+    Note over RO: elige la zona origen con más vehículos y calcula la cantidad
+    Note over RO: INSERT orden OPEN (índice único: una activa por zona y tipo)
+    RO->>B: RelocationOrderCreated
+    O->>RO: GET /relocation-orders?status=OPEN
+    O->>RO: POST /{id}/pickup {vehicleIds}
+    RO->>A: PUT /state WITHDRAWN de cada vehículo
+    O->>RO: POST /{id}/complete
+    RO->>A: PUT /state READY_FOR_SERVICE (zona destino) y AVAILABLE
+    Note over RO: orden COMPLETED
+    RO->>B: RelocationOrderCompleted

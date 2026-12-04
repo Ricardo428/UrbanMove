@@ -1,0 +1,28 @@
+flowchart TB
+    usuario(["Usuario final<br/>reserva y viaja"])
+    operario(["Personal de mantenimiento<br/>retira, repara y recoloca"])
+    admin(["Administración<br/>vigila el sistema"])
+
+    subgraph um["UrbanMove (límite del sistema)"]
+        direction TB
+        webusuarios["App de usuarios<br/>/"]
+        webmant["App de mantenimiento<br/>/maintenance.html"]
+        dash["Dashboard operativo<br/>/dashboard.html"]
+        gw["Gateway nginx<br/>puerto 8080"]
+        core["11 microservicios<br/>+ 6 Lambdas<br/>+ bus de eventos<br/>+ Data Lake y data marts"]
+        webusuarios --> gw
+        webmant --> gw
+        dash --> gw
+        gw --> core
+    end
+
+    reloj[/"Reloj: EventBridge<br/>(simulado con LocalStack)"/]
+    flota[/"Vehículos y su batería<br/>(simulados: la batería la calcula Rides)"/]
+    nube[/"Infraestructura cloud<br/>SNS, SQS, S3, Lambda<br/>(LocalStack en local)"/]
+
+    usuario --> webusuarios
+    operario --> webmant
+    admin --> dash
+    reloj -. "dispara las Lambdas programadas" .-> core
+    flota -. "nivel de batería al terminar un viaje" .-> core
+    core --> nube

@@ -6,6 +6,14 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la ejecución anterior que seguía en marcha.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,6 +30,92 @@ jobs:
         
     - name: Build and Test with Maven
       run: ./mvnw verify -B
+
+    # Evidencia de las pruebas: se sube aunque alguna falle, para poder ver cuál.
+    - name: Informes de pruebas
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: informes-de-pruebas
+        path: |
+          **/target/surefire-reports/
+          **/target/failsafe-reports/
+        if-no-files-found: ignore
+        retention-days: 14
+
+    # Las seis Lambdas empaquetadas, tal como las despliega Terraform (infra/terraform/lambdas.tf).
+    - name: Jars de las Lambdas
+      uses: actions/upload-artifact@v4
+      with:
+        name: lambdas
+        path: lambdas/*/target/*-lambda.jar
+        if-no-files-found: error
+        retention-days: 14
+
+  # Construye la imagen de cada servicio y del gateway. No se publican: no hay registro configurado ni
+  # credenciales en el repositorio (sección 17 del enunciado), así que solo se comprueba que se construyen.
+  docker:
+    needs: build
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: analytics, context: ., file: services/analytics/Dockerfile }
+          - { name: availability, context: ., file: services/availability/Dockerfile }
+          - { name: history, context: ., file: services/history/Dockerfile }
+          - { name: identity, context: ., file: services/identity/Dockerfile }
+          - { name: inventory, context: ., file: services/inventory/Dockerfile }
+          - { name: maintenance-orders, context: ., file: services/maintenance-orders/Dockerfile }
+          - { name: profiles, context: ., file: services/profiles/Dockerfile }
+          - { name: relocation-orders, context: ., file: services/relocation-orders/Dockerfile }
+          - { name: reservations, context: ., file: services/reservations/Dockerfile }
+          - { name: rides, context: ., file: services/rides/Dockerfile }
+          - { name: zones, context: ., file: services/zones/Dockerfile }
+          - { name: web, context: apps/web, file: apps/web/Dockerfile }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build urbanmove-${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          load: true
+          tags: urbanmove-${{ matrix.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      # El gateway se valida con el propio nginx de la imagen: una ruta mal escrita rompe el pipeline.
+      - name: Validar la configuración del gateway
+        if: matrix.name == 'web'
+        run: docker run --rm urbanmove-web:${{ github.sha }} nginx -t
+
+      - name: Resumen de la imagen
+        run: |
+          {
+            echo "### urbanmove-${{ matrix.name }}"
+            docker image inspect "urbanmove-${{ matrix.name }}:${{ github.sha }}" \
+              --format 'Tamaño: {{.Size}} bytes, capas: {{len .RootFS.Layers}}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Análisis estático de los scripts (demo, datos de prueba, fallos simulados).
+  scripts:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sintaxis de bash
+        run: git ls-files '*.sh' | xargs -n1 bash -n
+
+      - name: ShellCheck
+        run: git ls-files '*.sh' | xargs shellcheck -x -S warning
 
   terraform:
     runs-on: ubuntu-latest

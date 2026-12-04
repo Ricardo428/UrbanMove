@@ -125,7 +125,16 @@ Con el sistema levantado (paso 5), `apps/web/smoke-test.sh` comprueba las rutas 
 
 Los dos fallos simulados se ejecutan con `scripts/fallo-historial-caido.sh` y `scripts/fallo-marts-analytics-caido.sh`; cada uno para un contenedor, comprueba que el sistema aguanta y lo vuelve a arrancar. Qué demuestran y cómo explicarlos está en [docs/fallos-simulados.md](docs/fallos-simulados.md).
 
-El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el formato y la validez del Terraform en cada push y pull request a main.
+El CI (`.github/workflows/ci.yml`) se ejecuta en cada push y pull request a main, con cuatro trabajos:
+
+| Trabajo | Qué hace | Evidencia que deja |
+| :--- | :--- | :--- |
+| `build` | `./mvnw verify`: compila y pasa las pruebas de todos los módulos | Informes de pruebas y los jars de las seis Lambdas, como artefactos de la ejecución |
+| `docker` | Construye la imagen de los 11 servicios y del gateway (no se publican: no hay registro ni credenciales) y valida la configuración de nginx con `nginx -t` | Tamaño y capas de cada imagen en el resumen de la ejecución |
+| `scripts` | `bash -n` y ShellCheck sobre todos los `.sh` | Salida del trabajo |
+| `terraform` | `fmt -check`, `init` y `validate` | Salida del trabajo |
+
+Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | xargs shellcheck -x -S warning` y `docker build -f services/<servicio>/Dockerfile -t urbanmove-<servicio> .`.
 
 ## Estructura del repositorio
 
@@ -137,7 +146,7 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 | `libs/events-contract/` | Sobre y payloads de los eventos, compartidos por servicios y Lambdas |
 | `libs/messaging/` | Outbox, publicación en SNS y consumo idempotente desde SQS para los servicios |
 | `apps/` | `web/`: gateway nginx, app de usuarios (`index.html`), app de mantenimiento (`maintenance.html`), dashboard operativo (`dashboard.html`) y scripts de datos de prueba, de humo y del flujo de usuario |
-| `scripts/` | Los dos fallos simulados de la demo (historial caído y marts con Analytics caído) y sus funciones comunes |
+| `scripts/` | Los dos fallos simulados de la demo (historial caído y marts con Analytics caído), `rastrear.sh` (sigue un flujo por su correlationId), `metricas.sh` (eventos enviados y consumidos, colas, flota y marts) y sus funciones comunes |
 | `infra/` | Script de inicialización de PostgreSQL y terraform/ con la infraestructura de AWS (SNS, SQS, S3, Lambdas y EventBridge) |
 | `docs/` | Arquitectura, contratos de API y de eventos, estados y ADR |
 
@@ -147,6 +156,7 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 - [Máquina de estados del recurso](docs/states.md)
 - [Propiedad de los datos](docs/data-ownership.md)
 - [Tolerancia a fallos y fallos simulados](docs/fallos-simulados.md)
+- [Observabilidad](docs/observabilidad.md)
 - [Dashboard operativo: paneles y fuentes de cada indicador](docs/dashboard.md)
 - [Contratos de API](docs/apis/)
 - [ADR-001: stack tecnológico](docs/adr-001-stack.md)
@@ -159,12 +169,13 @@ El CI (`.github/workflows/ci.yml`) ejecuta `./mvnw verify` y comprueba el format
 - [ADR-008: despliegue en local con Docker Compose y LocalStack](docs/adr-008-despliegue-local.md)
 - [ADR-009: baja de usuario entre Profiles e Identity](docs/adr-009-baja-de-usuario.md)
 - [ADR-010: ingesta de eventos al Data Lake con una Lambda sobre SQS](docs/adr-010-ingesta-data-lake.md)
+- [Diagramas de arquitectura](docs/diagramas/README.md)
 - [ADR-011: Lambda de detección de mantenimiento](docs/adr-011-lambda-deteccion-mantenimiento.md)
 - [ADR-012: Lambda de detección de zonas con déficit](docs/adr-012-lambda-recolocacion.md)
 - [ADR-013: capas del Data Lake y data marts](docs/adr-013-capas-data-lake-y-data-marts.md)
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (Maven y formato de Terraform).
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck y Terraform).
 
-Pendiente: diagramas C4 y de secuencia, OpenAPI y el informe final en PDF.
+Pendiente: OpenAPI y el informe final en PDF.

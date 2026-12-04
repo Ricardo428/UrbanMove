@@ -1,0 +1,24 @@
+flowchart TB
+    cliente(["Gateway / app de usuarios"])
+    sqs[("Cola SQS de reservations")]
+    sns(["SNS"])
+    av["Availability"]
+
+    subgraph res["reservations"]
+        direction TB
+        ctrl["ReservationController<br/>API REST: crear, confirmar, cancelar,<br/>expirar y consultar vencidas"]
+        svc["ReservationService<br/>reglas del ciclo de vida:<br/>PENDING, CONFIRMED, CANCELLED,<br/>EXPIRED, REJECTED, USED"]
+        repo["ReservationRepository<br/>UPDATE condicional por estado"]
+        client["AvailabilityClient<br/>reserva síncrona con timeout<br/>(ReserveOutcome: Reserved, NotAvailable,<br/>VehicleNotFound, Unreachable)"]
+        handler["RideStartedHandler<br/>marca la reserva como USED"]
+        outbox["Outbox (libs/messaging)<br/>OutboxRelay + EventConsumer"]
+        db[("reservations_db<br/>reservations, outbox_events,<br/>processed_events")]
+    end
+
+    cliente --> ctrl --> svc
+    svc --> repo --> db
+    svc --> client --> av
+    svc -- "VehicleReserved, ReservationCancelled,<br/>ReservationExpired" --> outbox
+    outbox --> db
+    outbox --> sns
+    sqs --> outbox --> handler --> svc

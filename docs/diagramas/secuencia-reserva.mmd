@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant GW as Gateway
+    participant R as Reservations
+    participant A as Availability
+    participant DB as reservations_db
+    participant B as SNS y colas SQS
+    participant H as History
+    participant L as Lambda de ingesta
+
+    U->>GW: POST /api/v1/reservations {vehicleId} + X-Correlation-Id
+    GW->>R: reenvía la petición con el token
+    R->>DB: guarda la reserva PENDING
+    R->>A: POST /availability/{id}/reserve (timeout 5 s)
+    alt el vehículo estaba AVAILABLE
+        A-->>R: 200 (UPDATE ... WHERE status = AVAILABLE)
+        R->>DB: reserva + VehicleReserved en la outbox (una transacción)
+        R-->>U: 201 Created
+        Note over R,B: Después, el relay publica el evento
+        R->>B: VehicleReserved (outbox → SNS)
+        B->>H: cola de History: guarda la entrada
+        B->>L: cola de ingesta: copia a raw/
+    else otro usuario lo reservó antes
+        A-->>R: 409 Conflict
+        R->>DB: reserva REJECTED
+        R-->>U: 409 Conflict
+    else Availability no responde a tiempo
+        R-->>U: 503 (la reserva queda PENDING)
+        Note over R: la Lambda de expiración la cerrará
+    end

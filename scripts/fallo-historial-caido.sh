@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # BASE_URL, RUN y failures se comparten con demo-lib.sh
 # Fallo simulado 1 (sección 11.5): se cae History, un componente no crítico, en mitad de un flujo de usuario.
 #
 # Qué se demuestra:
@@ -13,6 +14,7 @@ set -u
 
 BASE_URL="${1:-http://localhost:8080}"
 RUN="fallo-hist-$(date +%H%M%S)"
+# shellcheck source=demo-lib.sh
 source "$(dirname "$0")/demo-lib.sh"
 
 require_running urbanmove-history urbanmove-rides urbanmove-reservations urbanmove-postgres urbanmove-localstack

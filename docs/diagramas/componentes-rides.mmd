@@ -1,0 +1,32 @@
+flowchart TB
+    cliente(["Gateway / app de usuarios"])
+    sns(["SNS"])
+    av["Availability"]
+    rs["Reservations"]
+    zn["Zones"]
+
+    subgraph rid["rides"]
+        direction TB
+        ctrl["RideController<br/>API REST: iniciar, finalizar, consultar"]
+        svc["RideService<br/>ciclo del viaje: STARTING, IN_PROGRESS,<br/>COMPLETED, REJECTED<br/>comprobaciones sin efectos antes de guardar"]
+        tarifa["RideTariff<br/>coste preliminar y batería simulada"]
+        repo["RideRepository<br/>UPDATE condicional por estado"]
+        cav["AvailabilityClient<br/>pasa el vehículo a IN_USE<br/>(StartOutcome: Started, NotAvailable,<br/>VehicleNotFound, Unreachable)"]
+        cres["ReservationsClient<br/>ReservationLookup: ¿es de este usuario<br/>y de este vehículo, y está activa?"]
+        czon["ZonesClient<br/>ZoneLookup: ¿es zona de destino válida?"]
+        sa["RidesServiceAccount<br/>token de servicio svc-rides"]
+        outbox["Outbox (libs/messaging)<br/>OutboxRelay"]
+        db[("rides_db<br/>rides, outbox_events")]
+    end
+
+    cliente --> ctrl --> svc
+    svc --> tarifa
+    svc --> repo --> db
+    svc --> cres --> rs
+    svc --> czon --> zn
+    svc --> cav --> av
+    cav --> sa
+    cres --> sa
+    svc -- "RideStarted, RideFinished" --> outbox
+    outbox --> db
+    outbox --> sns

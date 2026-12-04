@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant B as SNS y colas SQS
+    participant LD as Lambda de detección
+    participant MO as Maintenance Orders
+    participant A as Availability
+    actor O as Operario
+    participant H as History
+
+    B->>LD: RideFinished (cola de detección)
+    alt batería por debajo del 20 %
+        LD->>B: VehicleBatteryLow (mismo correlationId)
+        B->>MO: cola de Maintenance Orders
+        Note over MO: crea la orden OPEN (una activa por vehículo)
+    else batería suficiente
+        Note over LD: descarta el mensaje
+    end
+    O->>MO: GET /maintenance-orders?status=OPEN
+    O->>MO: POST /{id}/withdraw
+    MO->>A: PUT /availability/{vehicle}/state WITHDRAWN
+    A-->>MO: 200
+    Note over MO: orden WITHDRAWN + VehicleWithdrawnForMaintenance en la outbox
+    O->>MO: POST /{id}/start {task: recarga o reparación}
+    MO->>A: PUT /state CHARGING o REPAIRING
+    Note over MO: orden IN_PROGRESS
+    O->>MO: POST /{id}/complete
+    MO->>A: PUT /state READY_FOR_SERVICE y después AVAILABLE
+    Note over MO: orden COMPLETED + VehicleReturnedToService en la outbox
+    MO->>B: VehicleWithdrawnForMaintenance y VehicleReturnedToService
+    B->>H: History y Data Lake los registran (con VehicleBatteryLow)

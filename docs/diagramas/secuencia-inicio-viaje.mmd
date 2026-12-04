@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant GW as Gateway
+    participant Ri as Rides
+    participant Rs as Reservations
+    participant Z as Zones
+    participant A as Availability
+    participant B as SNS y colas SQS
+
+    U->>GW: POST /api/v1/rides/start {vehicleId, reservationId}
+    GW->>Ri: reenvía con el token
+    Note over Ri: Primero las comprobaciones sin efectos
+    Ri->>Rs: GET /reservations/{id} (token de servicio)
+    Rs-->>Ri: es de este usuario y vehículo, y está activa
+    Note over Ri: guarda el viaje STARTING
+    Ri->>A: POST /availability/{id}/start
+    A-->>Ri: 200 (RESERVED → IN_USE)
+    Note over Ri: viaje IN_PROGRESS + RideStarted en la outbox
+    Ri-->>U: 201 Created
+    Ri->>B: RideStarted
+    B->>Rs: cola de Reservations: la reserva pasa a USED
+    Note over U,B: ... el usuario viaja ...
+    U->>GW: POST /api/v1/rides/{id}/finish {destinationZoneId}
+    GW->>Ri: reenvía con el token
+    Ri->>Z: GET /zones/{destino} (¿zona válida?)
+    Z-->>Ri: zona válida
+    Note over Ri: viaje COMPLETED: duración, coste y batería simulada + RideFinished en la outbox
+    Ri-->>U: 200 OK
+    Ri->>B: RideFinished
+    B->>A: cola de Availability: IN_USE → AVAILABLE o LOW_BATTERY y nueva zona

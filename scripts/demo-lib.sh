@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # TOKEN, STATUS y BODY los lee el script que carga esta biblioteca
 # Funciones comunes de los scripts de fallos simulados (sección 11.5 del enunciado). Se cargan con "source".
 # Mismas convenciones que apps/web/e2e-flow.sh: la API se llama por el gateway, cada paso lleva su propio
 # X-Correlation-Id y la evidencia sale de PostgreSQL y de SQS, sin leer el .env.
@@ -67,8 +69,9 @@ require_running() {
 
 # login_new_user: registra un usuario nuevo y deja su token en TOKEN.
 login_new_user() {
-    local email="fallo-$(date +%s)@urbanmove.test"
-    local user_json="{\"email\":\"$email\",\"password\":\"password123\"}"
+    local email user_json
+    email="fallo-$(date +%s)@urbanmove.test"
+    user_json="{\"email\":\"$email\",\"password\":\"password123\"}"
     call register POST /api/v1/identity/register "$user_json"
     expect 201 "registro de $email"
     call login POST /api/v1/identity/login "$user_json"

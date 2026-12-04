@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # BASE_URL, RUN y failures se comparten con demo-lib.sh
 # Fallo simulado 2 (sección 11.5): la Lambda de data marts falla porque Analytics, su destino, está caído.
 #
 # Qué se demuestra:
@@ -15,6 +16,7 @@ set -u
 BASE_URL="${1:-http://localhost:8080}"
 RUN="fallo-marts-$(date +%H%M%S)"
 LAMBDA=urbanmove-datalake-marts
+# shellcheck source=demo-lib.sh
 source "$(dirname "$0")/demo-lib.sh"
 
 require_running urbanmove-analytics urbanmove-postgres urbanmove-localstack
