@@ -24,7 +24,8 @@ require_running urbanmove-analytics urbanmove-postgres urbanmove-localstack
 restore() { docker start urbanmove-analytics >/dev/null 2>&1; }
 trap restore EXIT
 
-awslocal() { docker exec urbanmove-localstack awslocal "$@"; }
+# MSYS_NO_PATHCONV: en Git Bash (Windows), /tmp/... se convertiría en una ruta de Windows antes de llegar al contenedor.
+awslocal() { MSYS_NO_PATHCONV=1 docker exec urbanmove-localstack awslocal "$@"; }
 
 if ! awslocal lambda get-function --function-name "$LAMBDA" >/dev/null 2>&1; then
     echo "ERROR: la Lambda $LAMBDA no está desplegada (infra/terraform/README.md)." >&2
@@ -39,7 +40,7 @@ fi
 # invoke_marts: deja en FUNCTION_ERROR el tipo de error ("None" si fue bien) y en LOG el final del log de la Lambda.
 invoke_marts() {
     local out
-    out=$(awslocal lambda invoke --function-name "$LAMBDA" --log-type Tail --cli-binary-format raw-in-base64-out \
+    out=$(awslocal lambda invoke --function-name "$LAMBDA" --log-type Tail \
         --payload '{}' /tmp/marts-out.json --query '[FunctionError,LogResult]' --output text)
     FUNCTION_ERROR="${out%%$'\t'*}"
     LOG=$(printf '%s' "${out##*$'\t'}" | base64 -d 2>/dev/null)
@@ -65,7 +66,7 @@ echo "$BEFORE" | sed 's/^/  /'
 
 echo "2. La Lambda falla y lo deja registrado"
 invoke_marts
-if [ "$FUNCTION_ERROR" != "None" ]; then
+if [ -n "$FUNCTION_ERROR" ] && [ "$FUNCTION_ERROR" != "None" ]; then
     ok "la invocación consta como fallida ($FUNCTION_ERROR), no como un éxito silencioso"
 else
     fail "la Lambda no falló con Analytics caído"
@@ -102,11 +103,18 @@ for _ in $(seq 1 90); do
     sleep 1
 done
 [ "$UP" = yes ] && ok "Analytics responde otra vez" || fail "Analytics no vuelve en 90 s"
-invoke_marts
+# Se reintenta durante un minuto, como hace EventBridge con la ejecución programada. Justo al volver, la Lambda
+# (que sigue caliente) puede fallar unos segundos: Java guarda en caché la IP de "analytics" y el contenedor
+# reiniciado puede tener otra.
+for attempt in $(seq 1 12); do
+    invoke_marts
+    [ "$FUNCTION_ERROR" = "None" ] && break
+    sleep 5
+done
 if [ "$FUNCTION_ERROR" = "None" ]; then
-    ok "la ejecución siguiente de la Lambda termina bien, sin reproceso manual"
+    ok "la Lambda vuelve a terminar bien (intento $attempt), sin reproceso manual"
 else
-    fail "la Lambda sigue fallando tras recuperar Analytics ($FUNCTION_ERROR)"
+    fail "la Lambda sigue fallando un minuto después de recuperar Analytics ($FUNCTION_ERROR)"
 fi
 AFTER=$(refreshed)
 if [ "$AFTER" != "$BEFORE" ]; then

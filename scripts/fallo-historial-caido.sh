@@ -37,9 +37,9 @@ if [ -z "$VEHICLE" ]; then
     exit 1
 fi
 ok "vehículo $VEHICLE en $ORIGIN"
-QUEUE_BEFORE=$(queue_size history)
+QUEUE_BEFORE=$(queue_total history)
 DLQ_BEFORE=$(queue_size history-dlq)
-echo "  cola urbanmove-history: $QUEUE_BEFORE mensajes; su DLQ: $DLQ_BEFORE"
+echo "  cola urbanmove-history: $QUEUE_BEFORE mensajes (visibles o en vuelo); su DLQ: $DLQ_BEFORE"
 
 echo "1. Se cae History"
 docker stop urbanmove-history >/dev/null && ok "contenedor urbanmove-history parado"
@@ -86,12 +86,12 @@ outbox_event rides_db finish RideFinished
 
 WAITING=0
 for _ in $(seq 1 15); do
-    WAITING=$(( $(queue_size history) - QUEUE_BEFORE ))
+    WAITING=$(( $(queue_total history) - QUEUE_BEFORE ))
     [ "$WAITING" -ge 3 ] && break
     sleep 1
 done
 if [ "$WAITING" -ge 3 ]; then
-    ok "cola urbanmove-history: $WAITING mensajes más que al empezar, esperando a que vuelva el consumidor"
+    ok "cola urbanmove-history: $WAITING mensajes más que al empezar (visibles o en vuelo), esperando a que vuelva el consumidor"
 else
     fail "cola urbanmove-history: solo $WAITING mensajes más, se esperaban 3"
 fi
@@ -101,8 +101,14 @@ DLQ_NOW=$(queue_size history-dlq)
 
 echo "4. History vuelve y se pone al día"
 docker start urbanmove-history >/dev/null && ok "contenedor urbanmove-history arrancado"
-wait_for "el historial del usuario contiene el RideFinished que se publicó con History caído" \
-    /api/v1/history/me "${EVENT_IDS[2]:-sin-evento}" "$TOKEN" 120
+# Se espera a los tres eventos, no solo al último: el que estaba en vuelo al parar History (entregado a un long
+# polling que ya no lo procesará) no vuelve a la cola hasta que vence su visibility timeout (30 s), y puede llegar
+# después de los otros dos.
+EVENT_TYPES=(VehicleReserved RideStarted RideFinished)
+for i in 0 1 2; do
+    wait_for "el historial del usuario contiene el ${EVENT_TYPES[$i]} que se publicó con History caído" \
+        /api/v1/history/me "${EVENT_IDS[$i]:-sin-evento}" "$TOKEN" 120
+done
 call history2 GET /api/v1/history/me "" "$TOKEN"
 expect 200 "historial del usuario"
 ENTRIES=$(printf '%s' "$BODY" | grep -o '"eventId"' | wc -l)
@@ -113,11 +119,11 @@ for id in "${EVENT_IDS[@]}"; do
         && ok "evento $id guardado en history_db" || fail "evento $id no está en history_db"
 done
 for _ in $(seq 1 20); do
-    [ "$(queue_size history)" = "$QUEUE_BEFORE" ] && break
+    [ "$(queue_total history)" = "$QUEUE_BEFORE" ] && break
     sleep 1
 done
-[ "$(queue_size history)" = "$QUEUE_BEFORE" ] && ok "cola urbanmove-history vacía otra vez ($QUEUE_BEFORE)" \
-    || fail "la cola de History sigue en $(queue_size history), esperaba $QUEUE_BEFORE"
+[ "$(queue_total history)" = "$QUEUE_BEFORE" ] && ok "cola urbanmove-history vacía otra vez ($QUEUE_BEFORE)" \
+    || fail "la cola de History sigue en $(queue_total history), esperaba $QUEUE_BEFORE"
 
 echo
 echo "Qué evita que el fallo se propague: History solo lee eventos (nadie la llama), y cada evento sale primero de la"

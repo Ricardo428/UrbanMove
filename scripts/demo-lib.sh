@@ -44,6 +44,19 @@ queue_size() {
         --query Attributes.ApproximateNumberOfMessages --output text 2>/dev/null
 }
 
+# queue_total <cola>: mensajes visibles más los que están en vuelo en urbanmove-<cola>. Un mensaje en vuelo ya se
+# entregó a un consumidor pero nadie lo ha borrado: vuelve a ser visible cuando vence su visibility timeout. Pasa,
+# por ejemplo, si el consumidor se para con un long polling abierto y SQS le entrega un mensaje que ya no procesará.
+queue_total() {
+    local visible in_flight
+    read -r visible in_flight < <(docker exec urbanmove-localstack awslocal sqs get-queue-attributes \
+        --queue-url "http://localhost:4566/000000000000/urbanmove-$1" \
+        --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible \
+        --query '[Attributes.ApproximateNumberOfMessages, Attributes.ApproximateNumberOfMessagesNotVisible]' \
+        --output text 2>/dev/null)
+    echo $(( ${visible:-0} + ${in_flight:-0} ))
+}
+
 # wait_for <descripción> <ruta> <texto> <token> [intentos]: los efectos de un evento llegan un momento después.
 wait_for() {
     local attempts="${5:-20}"
