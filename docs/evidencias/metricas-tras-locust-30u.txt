@@ -1,0 +1,58 @@
+== Eventos enviados (outbox, por servicio y tipo)
+   servicio | tipo | publicados | pendientes
+   identity | UserRegistered | 46 | 0
+   profiles | UserDeactivated | 2 | 0
+   inventory | VehiclePurchased | 50 | 0
+   reservations | ReservationCancelled | 295 | 0
+   reservations | VehicleReserved | 736 | 0
+   rides | RideFinished | 439 | 0
+   rides | RideStarted | 443 | 0
+   maintenance_orders | VehicleReturnedToService | 1 | 0
+   maintenance_orders | VehicleWithdrawnForMaintenance | 1 | 0
+   relocation_orders | RelocationOrderCompleted | 1 | 0
+   relocation_orders | RelocationOrderCreated | 1 | 0
+
+== Eventos consumidos (processed_events, por servicio y tipo)
+   servicio | tipo | procesados
+   availability | ReservationCancelled | 295
+   availability | RideFinished | 439
+   availability | VehiclePurchased | 50
+   reservations | RideStarted | 443
+   history | RelocationOrderCompleted | 1
+   history | RelocationOrderCreated | 1
+   history | ReservationCancelled | 295
+   history | RideFinished | 439
+   history | RideStarted | 443
+   history | VehicleBatteryLow | 1
+   history | VehicleReserved | 736
+   history | VehicleReturnedToService | 1
+   history | VehicleWithdrawnForMaintenance | 1
+   identity | UserDeactivated | 2
+   maintenance_orders | VehicleBatteryLow | 1
+   relocation_orders | DemandHotspotDetected | 5
+
+== Colas SQS (mensajes esperando) y sus DLQ
+   cola | esperando | en su DLQ
+   availability | 0 | 0
+   history | 0 | 0
+   identity | 0 | 0
+   reservations | 0 | 0
+   datalake-ingest | 0 | 0
+   maintenance-orders | 0 | 0
+   relocation-orders | 0 | 0
+   maintenance-detection | 0 | 0
+
+== Flota por estado (availability)
+   AVAILABLE | 46
+   IN_USE | 4
+
+== Órdenes por estado
+   mantenimiento | COMPLETED | 1
+   recolocacion | COMPLETED | 1
+
+== Data marts (última actualización)
+   mart_demand | 2026-12-06 12:04:43.41447+00
+   mart_maintenance | 2026-12-06 12:04:43.50068+00
+   mart_operations | 2026-12-06 12:04:43.521205+00
+   mart_reservations | 2026-12-06 12:04:43.480009+00
+   mart_rides | 2026-12-06 12:04:43.449638+00

@@ -1,0 +1,59 @@
+$ bash scripts/metricas.sh      (6 dic 2026, justo después de scripts/carga.sh 10 30s)
+== Eventos enviados (outbox, por servicio y tipo)
+   servicio | tipo | publicados | pendientes
+   identity | UserRegistered | 19 | 0
+   profiles | UserDeactivated | 2 | 0
+   inventory | VehiclePurchased | 50 | 0
+   reservations | ReservationCancelled | 25 | 0
+   reservations | VehicleReserved | 54 | 0
+   rides | RideFinished | 30 | 0
+   rides | RideStarted | 31 | 0
+   maintenance_orders | VehicleReturnedToService | 1 | 0
+   maintenance_orders | VehicleWithdrawnForMaintenance | 1 | 0
+   relocation_orders | RelocationOrderCompleted | 1 | 0
+   relocation_orders | RelocationOrderCreated | 1 | 0
+
+== Eventos consumidos (processed_events, por servicio y tipo)
+   servicio | tipo | procesados
+   availability | ReservationCancelled | 25
+   availability | RideFinished | 30
+   availability | VehiclePurchased | 50
+   reservations | RideStarted | 31
+   history | RelocationOrderCompleted | 1
+   history | RelocationOrderCreated | 1
+   history | ReservationCancelled | 25
+   history | RideFinished | 30
+   history | RideStarted | 31
+   history | VehicleBatteryLow | 1
+   history | VehicleReserved | 54
+   history | VehicleReturnedToService | 1
+   history | VehicleWithdrawnForMaintenance | 1
+   identity | UserDeactivated | 2
+   maintenance_orders | VehicleBatteryLow | 1
+   relocation_orders | DemandHotspotDetected | 5
+
+== Colas SQS (mensajes esperando) y sus DLQ
+   cola | esperando | en su DLQ
+   availability | 0 | 0
+   history | 0 | 0
+   identity | 0 | 0
+   reservations | 0 | 0
+   datalake-ingest | 0 | 0
+   maintenance-orders | 0 | 0
+   relocation-orders | 0 | 0
+   maintenance-detection | 0 | 0
+
+== Flota por estado (availability)
+   AVAILABLE | 49
+   IN_USE | 1
+
+== Órdenes por estado
+   mantenimiento | COMPLETED | 1
+   recolocacion | COMPLETED | 1
+
+== Data marts (última actualización)
+   mart_demand | 2026-12-06 11:59:43.90391+00
+   mart_maintenance | 2026-12-06 11:59:43.952738+00
+   mart_operations | 2026-12-06 11:59:43.966585+00
+   mart_reservations | 2026-12-06 11:59:43.936727+00
+   mart_rides | 2026-12-06 11:59:43.92249+00

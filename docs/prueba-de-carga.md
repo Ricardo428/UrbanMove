@@ -38,7 +38,7 @@ docker compose --profile load up --build locust
 scripts/carga.sh 30 2m 5
 ```
 
-`scripts/carga.sh` acepta `[usuarios] [duración] [llegadas por segundo]` y pasa todo por variables de entorno de Locust, porque en Git Bash (Windows) una ruta como argumento de `docker` se convierte en otra.
+`scripts/carga.sh` acepta `[usuarios] [duración] [llegadas por segundo]` y pasa todo por variables de entorno de Locust con `MSYS_NO_PATHCONV=1`: en Git Bash (Windows), una ruta en un argumento de `docker`, incluso dentro de `-e LOCUST_CSV=/mnt/...`, se convierte en una ruta de Windows. Sin esa variable, los CSV acababan en `scripts/load/C:/Program Files/Git/mnt/...` en vez de en `scripts/load/results/` (se detectó al ejecutar la prueba en real el 6 de diciembre).
 
 También se puede ejecutar Locust directamente sin Docker, con `pip install locust requests` y `locust -f scripts/load/locustfile.py --host http://localhost:8080`. Las credenciales del administrador se leen de `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD` (entorno o `.env`).
 
@@ -53,11 +53,18 @@ Variables: `LOAD_VEHICLES`, `LOAD_MAX_FAIL_RATIO` y `LOAD_MAX_P95_MS`; el `LOAD_
 
 ## Resultados de la ejecución del equipo
 
-Se rellena con los datos reales de una ejecución sobre el sistema levantado (no hay cifras inventadas en este documento):
+Ejecutado el 6 de diciembre de 2026 sobre el sistema real (compose + LocalStack + `terraform apply` + `seed.sh`), en un PC con AMD Ryzen 7 8700F (8 núcleos, 16 hilos) y 32 GB, con Windows 11 y Docker Desktop. Salidas completas en `docs/evidencias/locust-*.txt` y `docs/evidencias/metricas-tras-locust-*.txt`.
 
 | Usuarios | Duración | Peticiones | Fallos | p95 (ms) | Viajes completados | Reservas 409 | DLQ al terminar |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| _por rellenar_ | | | | | | | |
+| 10 | 30 s | 262 | 0 (0 %) | 75 | 22 | 0 | 0 |
+| 30 | 2 min | 3671 (30,7/s) | 0 (0 %) | 19 | 409 | 3 (0,4 %; 1 en la carrera) | 0 |
+
+- **Reserva atómica:** con 30 usuarios hubo 682 reservas creadas y 3 rechazadas con `409`, y ninguna reserva doble (habría provocado fallos en `confirm` o `rides/start`). Con 10 usuarios la carrera no llegó a producirse (10 ganadoras, 0 perdedoras): con tan pocos usuarios nunca coincidieron dos a la vez, así que esa ejecución no prueba la concurrencia.
+- **El p95 baja con más usuarios** porque registro y entrada (BCrypt, ~60–100 ms) se hacen una vez por usuario: son el 7 % de las peticiones en la ejecución corta y el 1,5 % en la larga.
+- **Lo más lento es `/analytics/system-health`** (p95 310 ms, máximo 488 ms): consulta en paralelo la salud de los 10 servicios y las 8 DLQ de LocalStack. Solo lo usa el dashboard.
+- **Vehículos `IN_USE` al terminar** (1 y 3): viajes que Locust inició y no llegó a finalizar al agotarse el tiempo. Es un efecto de cortar la prueba, no del sistema.
+- No aparecen órdenes de mantenimiento: los viajes de 0,5–2 s no bajan la batería por debajo del umbral.
 
 ## Límites de la medida
 

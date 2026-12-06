@@ -1,0 +1,52 @@
+ Container urbanmove-locust-run-28727be53433 Creating 
+ Container urbanmove-locust-run-28727be53433 Created 
+[2026-12-06 12:01:45,580] f7a41708c5b4/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-06 12:01:45,592] f7a41708c5b4/INFO/locust.main: Run time limit set to 120 seconds
+[2026-12-06 12:01:45,955] f7a41708c5b4/INFO/locust.runners: Ramping to 30 users at a rate of 5.00 per second
+[2026-12-06 12:01:50,977] f7a41708c5b4/INFO/locust.runners: All users spawned: {"AdminUser": 3, "RiderUser": 27} (30 total users)
+[2026-12-06 12:03:45,395] f7a41708c5b4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-06 12:03:45,420] f7a41708c5b4/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      /api/v1/analytics/demand?windowMinutes=60                                         19     0(0.00%) |      5       4       9      5 |    0.16        0.00
+GET      /api/v1/analytics/marts                                                           11     0(0.00%) |      4       3       4      4 |    0.09        0.00
+GET      /api/v1/analytics/overview                                                        26     0(0.00%) |      7       6      11      8 |    0.22        0.00
+GET      /api/v1/analytics/system-health                                                   22     0(0.00%) |    119      25     488     67 |    0.18        0.00
+GET      /api/v1/availability?zoneId=[zona]                                              1348     0(0.00%) |      3       2      22      3 |   11.26        0.00
+POST     /api/v1/identity/login                                                            30     0(0.00%) |     60      54      74     60 |    0.25        0.00
+POST     /api/v1/identity/register                                                         27     0(0.00%) |     66      59      75     66 |    0.23        0.00
+POST     /api/v1/reservations (reservar)                                                  685     0(0.00%) |     14       9      95     12 |    5.72        0.00
+POST     /api/v1/reservations/[id]/cancel                                                 270     0(0.00%) |      5       3      70      5 |    2.25        0.00
+POST     /api/v1/reservations/[id]/confirm                                                412     0(0.00%) |      4       3      26      4 |    3.44        0.00
+POST     /api/v1/rides/[id]/finish                                                        409     0(0.00%) |     12       7     115     10 |    3.42        0.00
+POST     /api/v1/rides/start                                                              412     0(0.00%) |     15      12      35     15 |    3.44        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                      3671     0(0.00%) |      9       2     488      5 |   30.66        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      /api/v1/analytics/demand?windowMinutes=60                                               5      5      5      6      7      9      9      9      9      9      9     19
+GET      /api/v1/analytics/marts                                                                 4      4      4      4      4      4      4      4      4      4      4     11
+GET      /api/v1/analytics/overview                                                              8      8      8      8     10     11     11     11     11     11     11     26
+GET      /api/v1/analytics/system-health                                                        67    110    210    210    240    310    488    488    488    488    488     22
+GET      /api/v1/availability?zoneId=[zona]                                                      3      3      3      3      4      4      4      5     20     22     22   1348
+POST     /api/v1/identity/login                                                                 60     61     62     64     67     69     74     74     74     74     74     30
+POST     /api/v1/identity/register                                                              66     68     69     69     72     75     75     75     75     75     75     27
+POST     /api/v1/reservations (reservar)                                                        12     13     14     15     19     23     41     72     95     95     95    685
+POST     /api/v1/reservations/[id]/cancel                                                        5      5      5      5      6      6      7      9     70     70     70    270
+POST     /api/v1/reservations/[id]/confirm                                                       4      5      5      5      5      5      6      6     26     26     26    412
+POST     /api/v1/rides/[id]/finish                                                              10     11     12     13     15     19     29     40    115    115    115    409
+POST     /api/v1/rides/start                                                                    15     16     17     17     19     21     23     27     35     35     35    412
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                              5     11     12     13     16     19     58     67    240    488    488   3671
+
+Vehículos de la prueba listos: 0 nuevos, 40 ya existían
+
+=== Resumen de UrbanMove ===
+Viajes completados (reserva → inicio → fin): 409
+Reservas creadas: 682 · rechazadas por vehículo ya cogido (409, esperado): 3
+  0.4 % de las reservas perdieron la carrera por un vehículo
+Carrera por el mismo vehículo: 149 ganadoras, 1 perdedoras (409)
+Consultas sin vehículos disponibles: 2
+Resultados en scripts/load/results (carga_stats.csv, carga_stats_history.csv, carga_failures.csv)

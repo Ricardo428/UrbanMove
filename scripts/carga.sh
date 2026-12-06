@@ -13,8 +13,9 @@ RESULTS_DIR="scripts/load/results"
 cd "$(dirname "$0")/.."
 mkdir -p "$RESULTS_DIR"
 
-# Todo va por variables de entorno de Locust: en Git Bash (Windows) una ruta como argumento se convertiría en otra.
-docker compose --profile load run --rm \
+# Todo va por variables de entorno de Locust. MSYS_NO_PATHCONV: en Git Bash (Windows), incluso "-e LOCUST_CSV=/mnt/..."
+# se convertiría en una ruta de Windows antes de llegar al contenedor, y los CSV acabarían fuera de results/.
+MSYS_NO_PATHCONV=1 docker compose --profile load run --rm \
     -e LOCUST_HEADLESS=true \
     -e LOCUST_USERS="$USERS" \
     -e LOCUST_SPAWN_RATE="$SPAWN_RATE" \
