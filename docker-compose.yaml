@@ -342,6 +342,27 @@ services:
     ports:
       - "8080:80"
 
+  # Prueba de carga (extra, sección 15 del enunciado). Con el sistema ya levantado:
+  #   docker compose --profile load up --build locust     (interfaz en http://localhost:8089)
+  #   scripts/carga.sh 30 2m                              (sin interfaz, con CSV en scripts/load/results)
+  # Ataca el gateway por la red interna y crea los vehículos LOAD-xxxx con el ADMIN del .env. Ver docs/prueba-de-carga.md.
+  locust:
+    profiles: ["load"]
+    container_name: urbanmove-locust
+    build:
+      context: ./scripts/load
+    ports:
+      - "8089:8089"
+    environment:
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      LOAD_VEHICLES: ${LOAD_VEHICLES:-40}
+      LOAD_MAX_FAIL_RATIO: ${LOAD_MAX_FAIL_RATIO:-0.01}
+      LOAD_MAX_P95_MS: ${LOAD_MAX_P95_MS:-0}
+    volumes:
+      - ./scripts/load:/mnt/locust
+    command: ["-f", "/mnt/locust/locustfile.py", "--host", "http://web:80"]
+
 # Red con nombre fijo (en vez de <carpeta>_default) para que LocalStack sepa a cuál conectar las Lambdas.
 networks:
   default:

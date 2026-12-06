@@ -172,12 +172,13 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 - [ADR-010: ingesta de eventos al Data Lake con una Lambda sobre SQS](docs/adr-010-ingesta-data-lake.md)
 - [Diagramas de arquitectura](docs/diagramas/README.md)
 - [Contratos OpenAPI de los 11 servicios](docs/openapi/README.md)
+- [Prueba de carga con Locust](docs/prueba-de-carga.md)
 - [ADR-011: Lambda de detección de mantenimiento](docs/adr-011-lambda-deteccion-mantenimiento.md)
 - [ADR-012: Lambda de detección de zonas con déficit](docs/adr-012-lambda-recolocacion.md)
 - [ADR-013: capas del Data Lake y data marts](docs/adr-013-capas-data-lake-y-data-marts.md)
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck, OpenAPI y Terraform), y los contratos OpenAPI de los 11 servicios.
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck, OpenAPI y Terraform), los contratos OpenAPI de los 11 servicios y la prueba de carga con Locust (`scripts/carga.sh`).
 
 Pendiente: el informe final en PDF.

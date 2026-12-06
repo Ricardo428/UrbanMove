@@ -117,6 +117,10 @@ jobs:
       - name: ShellCheck
         run: git ls-files '*.sh' | xargs shellcheck -x -S warning
 
+      # La prueba de carga (scripts/load) no se ejecuta en la CI, pero se comprueba que el script compila.
+      - name: Sintaxis de la prueba de carga
+        run: python3 -m py_compile scripts/load/locustfile.py
+
   # Los contratos OpenAPI (docs/openapi) deben ser válidos y cubrir todas las rutas de los controladores.
   openapi:
     runs-on: ubuntu-latest

@@ -9,6 +9,10 @@ target/
 # Datos locales de LocalStack
 localstack-data/
 
+# Resultados de la prueba de carga
+scripts/load/results/
+__pycache__/
+
 # IDEs y SO
 .vscode
 .DS_Store
