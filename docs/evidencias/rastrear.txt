@@ -1,0 +1,20 @@
+== Correlación e2e-110338-6
+
+1. Gateway (urbanmove-web)
+   172.18.0.1 [06/Dec/2026:11:03:39 +0000] "POST /api/v1/rides/start HTTP/1.1" 201 148 cid=e2e-110338-6 upstream=172.18.0.18:8087 rt=0.028
+
+2. Logs de los servicios (primeras líneas de cada uno)
+   reservations: 1 línea(s)
+     2026-12-06T11:03:40.123Z  INFO [e2e-110338-6] 1 --- [reservations] [ event-consumer] e.u.urbanmove.messaging.EventConsumer    : Evento consumido: RideStarted 0f76695d-beaf-465b-8968-1f6b1f9194e1
+   rides: 1 línea(s)
+     2026-12-06T11:03:40.106Z  INFO [e2e-110338-6] 1 --- [rides] [   outbox-relay] e.ulpgc.urbanmove.messaging.OutboxRelay  : Evento publicado: RideStarted 0f76695d-beaf-465b-8968-1f6b1f9194e1
+   history: 1 línea(s)
+     2026-12-06T11:03:40.124Z  INFO [e2e-110338-6] 1 --- [history] [ event-consumer] e.u.urbanmove.messaging.EventConsumer    : Evento consumido: RideStarted 0f76695d-beaf-465b-8968-1f6b1f9194e1
+
+3. Eventos publicados por este flujo (outbox de cada productor)
+   rides: RideStarted (0f76695d-beaf-465b-8968-1f6b1f9194e1) publicado a las 11:03:40
+
+4. Quién ha procesado cada evento, y si está en raw/
+   0f76695d-beaf-465b-8968-1f6b1f9194e1
+     procesado por: reservations history
+     raw/: raw/event_date=2026-12-06/event_type=RideStarted/source=rides-service/0f76695d-beaf-465b-8968-1f6b1f9194e1.json

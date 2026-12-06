@@ -1,0 +1,10 @@
+Consulta de mart_demand que usa la regla de recolocación (6 dic 2026, entre las 10:50 y las 11:00, Git Bash).
+Se lanzó después de completar la orden; completarla no cambia mart_demand, que solo cuenta reservas y viajes.
+Peticiones de la última hora por zona y tipo: reservas + viajes sin reserva.
+Las 6 de zone-centro BIKE salen de dos pasadas de apps/web/smoke-test.sh (2 reservas + 1 viaje sin reserva cada una).
+Con relocation_requests_above=2, la Lambda de recolocación creó la orden ro-210 (3 bicicletas de zone-norte a zone-centro).
+
+$ docker exec urbanmove-postgres sh -c 'psql -U "$POSTGRES_USER" -d analytics_db -c "SELECT zone_id, vehicle_type, sum(reservations + rides_without_reservation) AS requests FROM mart_demand WHERE bucket_start >= now() - interval '"'"'1 hour'"'"' GROUP BY zone_id, vehicle_type;"'
+   zone_id   | vehicle_type | requests
+-------------+--------------+----------
+ zone-centro | BIKE         |        6

@@ -1,0 +1,37 @@
+0. Preparación: usuario de prueba y un vehículo libre
+  OK    registro de fallo-1796556648@urbanmove.test (201)
+  OK    login (200)
+  OK    vehículo v-0001 en zone-centro
+  cola urbanmove-history: 0 mensajes (visibles o en vuelo); su DLQ: 0
+1. Se cae History
+  OK    contenedor urbanmove-history parado
+  OK    el gateway responde 502 solo en la ruta de History (cid=fallo-hist-113047-history)
+2. El flujo de usuario sigue funcionando sin History
+  OK    reserva (201)
+  OK    confirmación de res-7012 (200)
+  OK    inicio del viaje (201)
+  OK    RideStarted → reservations marca res-7012 como USED
+  OK    fin del viaje ride-5512 en zone-norte (200)
+  OK    RideFinished → availability deja v-0001 libre en zone-norte
+3. Los eventos no se han perdido: están publicados y esperan en la cola de History
+  OK    VehicleReserved en la outbox de reservations_db y publicado en SNS (eventId 94677020-1d98-4155-9e7d-ada601fc71f4, cid=fallo-hist-113047-reserve)
+  OK    RideStarted en la outbox de rides_db y publicado en SNS (eventId c51680f4-36b4-4193-b521-a50fe346fdb0, cid=fallo-hist-113047-start)
+  OK    RideFinished en la outbox de rides_db y publicado en SNS (eventId 16fa3cba-55ac-4d4f-90a8-381ae7a5fb19, cid=fallo-hist-113047-finish)
+  OK    cola urbanmove-history: 3 mensajes más que al empezar (visibles o en vuelo), esperando a que vuelva el consumidor
+  OK    su DLQ sigue en 0: esperar no es fallar, nadie los ha rechazado
+4. History vuelve y se pone al día
+  OK    contenedor urbanmove-history arrancado
+  OK    el historial del usuario contiene el VehicleReserved que se publicó con History caído
+  OK    el historial del usuario contiene el RideStarted que se publicó con History caído
+  OK    el historial del usuario contiene el RideFinished que se publicó con History caído
+  OK    historial del usuario (200)
+  OK    3 entradas: VehicleReserved, RideStarted y RideFinished, sin duplicados
+  OK    evento 94677020-1d98-4155-9e7d-ada601fc71f4 guardado en history_db
+  OK    evento c51680f4-36b4-4193-b521-a50fe346fdb0 guardado en history_db
+  OK    evento 16fa3cba-55ac-4d4f-90a8-381ae7a5fb19 guardado en history_db
+  OK    cola urbanmove-history vacía otra vez (0)
+
+Qué evita que el fallo se propague: History solo lee eventos (nadie la llama), y cada evento sale primero de la
+outbox del productor y espera en una cola SQS propia. Con el consumidor caído los mensajes se acumulan sin perderse.
+El error de la petición al historial queda en el log del gateway: docker logs urbanmove-web | grep cid=fallo-hist-113047-history
+Fallo simulado superado

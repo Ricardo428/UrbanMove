@@ -1,0 +1,39 @@
+0. Estado de partida: una ejecución correcta
+  OK    Lambda urbanmove-datalake-marts ejecutada sin errores
+  filas en mart_demand: 5
+1. Se cae Analytics
+  OK    contenedor urbanmove-analytics parado
+  mart_demand | 2026-12-06 11:32:58.042126+00
+  mart_maintenance | 2026-12-06 11:32:58.090393+00
+  mart_operations | 2026-12-06 11:32:58.11663+00
+  mart_reservations | 2026-12-06 11:32:58.068231+00
+  mart_rides | 2026-12-06 11:32:58.057043+00
+2. La Lambda falla y lo deja registrado
+  OK    la invocación consta como fallida (Unhandled), no como un éxito silencioso
+  OK    el log lleva el identificador de correlación lambda-marts-4ce0e0a4-34ac-4338-b027-93c88b1b49a5
+    [lambda-marts-4ce0e0a4-34ac-4338-b027-93c88b1b49a5] demand ha fallado: No se pudo llamar a analytics: HTTP connect timed out
+    [lambda-marts-4ce0e0a4-34ac-4338-b027-93c88b1b49a5] rides ha fallado: No se pudo llamar a analytics: HTTP connect timed out
+    [lambda-marts-4ce0e0a4-34ac-4338-b027-93c88b1b49a5] reservations ha fallado: No se pudo llamar a analytics: HTTP connect timed out
+3. Nada se corrompe y el resto del sistema sigue
+  OK    mart_refresh no ha cambiado: los marts siguen como estaban, sin escrituras a medias
+  OK    registro de fallo-1796556804@urbanmove.test (201)
+  OK    login (200)
+  OK    availability responde con la analítica caída (la analítica no bloquea la operación) (200)
+  OK    el gateway responde 502 solo en la ruta de Analytics (cid=fallo-marts-113255-analytics)
+4. Analytics vuelve y la Lambda se recupera sola
+  OK    contenedor urbanmove-analytics arrancado
+  OK    Analytics responde otra vez
+  OK    la Lambda vuelve a terminar bien (intento 1), sin reproceso manual
+  OK    mart_refresh avanza: los marts se han reconstruido
+  mart_demand | 2026-12-06 11:33:35.635535+00
+  mart_maintenance | 2026-12-06 11:33:35.728273+00
+  mart_operations | 2026-12-06 11:33:35.778262+00
+  mart_reservations | 2026-12-06 11:33:35.691653+00
+  mart_rides | 2026-12-06 11:33:35.66176+00
+5. Repetir la ejecución no duplica datos
+  OK    mart_demand sigue con 5 filas: Analytics sustituye la ventana entera, no suma
+
+Qué evita que el fallo se propague: la Lambda solo lee del Data Lake y escribe en Analytics; ningún servicio
+operacional depende de ella. Si falla, el dato queda anticuado (dataUpTo/refreshed_at lo muestran), no incorrecto,
+y como cada ejecución recalcula la misma ventana de forma idempotente, la siguiente repara el hueco.
+Fallo simulado superado

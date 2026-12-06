@@ -1,0 +1,37 @@
+1. El usuario se registra e inicia sesión (identity)
+  OK    registro de e2e-1796555018@urbanmove.test (201)
+  OK    login (200)
+2. Consulta los vehículos disponibles en una zona (zones + availability)
+  OK    vehículos disponibles en zone-centro (200)
+  OK    elegido v-0001
+3. Reserva el vehículo (reservations → availability por API, síncrono)
+  OK    reserva (201)
+  OK    confirmación de res-7010 (200)
+4. Inicia el viaje con la reserva (rides → reservations y availability por API)
+  OK    inicio del viaje (201)
+  OK    RideStarted → reservations marca res-7010 como USED
+5. Finaliza el viaje en otra zona (rides → zones por API)
+  OK    fin de ride-5510 en zone-norte: 1 min, 0.15 € (200)
+  OK    RideFinished → availability deja v-0001 libre
+  OK      y en la zona de destino zone-norte
+6. Eventos generados: outbox de cada productor, quién los consume y la cola del Data Lake
+  OK    UserRegistered en la outbox de identity_db y publicado en SNS (eventId 22e1fb9a-2915-444c-80a5-8f941212ebfc)
+  OK    VehicleReserved en la outbox de reservations_db y publicado en SNS (eventId a0a7fb52-d28c-4291-ab93-b07c4dd010c5)
+  OK      consumido por history (processed_events)
+  OK    RideStarted en la outbox de rides_db y publicado en SNS (eventId 0f76695d-beaf-465b-8968-1f6b1f9194e1)
+  OK      consumido por reservations (processed_events)
+  OK      consumido por history (processed_events)
+  OK    RideFinished en la outbox de rides_db y publicado en SNS (eventId a9a2bee1-cac0-45ac-8fb6-d741d424e499)
+  OK      consumido por availability (processed_events)
+  OK      consumido por history (processed_events)
+  OK    Data Lake: UserRegistered guardado en raw/ (…/22e1fb9a-2915-444c-80a5-8f941212ebfc.json)
+  OK    Data Lake: RideFinished guardado en raw/ (…/a9a2bee1-cac0-45ac-8fb6-d741d424e499.json)
+7. Consulta su historial (history, alimentado por eventos)
+  OK    RideFinished → history lo guarda en el historial del usuario
+  OK    historial del usuario (200)
+  OK      lo más reciente primero (orden por occurredAt)
+  OK      3 entradas: VehicleReserved, RideStarted y RideFinished
+  OK      sin UserRegistered: history no consume ese evento
+
+Para seguir una petición en los logs: docker compose logs | grep e2e-110338-6
+Flujo 11.1 completo

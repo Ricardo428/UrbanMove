@@ -1,0 +1,48 @@
+== Eventos enviados (outbox, por servicio y tipo)
+   servicio | tipo | publicados | pendientes
+   identity | UserRegistered | 4 | 0
+   profiles | UserDeactivated | 1 | 0
+   inventory | VehiclePurchased | 10 | 0
+   reservations | ReservationCancelled | 1 | 0
+   reservations | VehicleReserved | 2 | 0
+   rides | RideFinished | 2 | 0
+   rides | RideStarted | 2 | 0
+   relocation_orders | RelocationOrderCreated | 1 | 0
+
+== Eventos consumidos (processed_events, por servicio y tipo)
+   servicio | tipo | procesados
+   availability | ReservationCancelled | 1
+   availability | RideFinished | 2
+   availability | VehiclePurchased | 10
+   reservations | RideStarted | 2
+   history | RelocationOrderCreated | 1
+   history | ReservationCancelled | 1
+   history | RideFinished | 2
+   history | RideStarted | 2
+   history | VehicleReserved | 2
+   identity | UserDeactivated | 1
+   relocation_orders | DemandHotspotDetected | 4
+
+== Colas SQS (mensajes esperando) y sus DLQ
+   cola | esperando | en su DLQ
+   availability | 0 | 0
+   history | 0 | 0
+   identity | 0 | 0
+   reservations | 0 | 0
+   datalake-ingest | 0 | 0
+   maintenance-orders | 0 | 0
+   relocation-orders | 0 | 0
+   maintenance-detection | 0 | 0
+
+== Flota por estado (availability)
+   AVAILABLE | 10
+
+== Órdenes por estado
+   recolocacion | OPEN | 1
+
+== Data marts (última actualización)
+   mart_demand | 2026-12-06 10:39:50.74104+00
+   mart_maintenance | 2026-12-06 10:39:50.848276+00
+   mart_operations | 2026-12-06 10:39:50.864827+00
+   mart_reservations | 2026-12-06 10:39:50.833021+00
+   mart_rides | 2026-12-06 10:39:50.813839+00
