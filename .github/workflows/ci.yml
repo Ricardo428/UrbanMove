@@ -117,6 +117,37 @@ jobs:
       - name: ShellCheck
         run: git ls-files '*.sh' | xargs shellcheck -x -S warning
 
+  # Los contratos OpenAPI (docs/openapi) deben ser válidos y cubrir todas las rutas de los controladores.
+  openapi:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar el validador
+        run: pip install openapi-spec-validator pyyaml
+
+      - name: Validar los contratos
+        run: |
+          for f in docs/openapi/*.yaml; do python -m openapi_spec_validator "$f"; done
+
+      # Una ruta nueva en un controlador sin su entrada en el YAML (o al revés) rompe el pipeline.
+      - name: Comparar operaciones con los controladores
+        run: |
+          status=0
+          for dir in services/*/; do
+            svc=$(basename "$dir")
+            code=$(grep -rhE --include='*Controller.java' '@(Get|Post|Put|Patch|Delete)Mapping' "$dir/src/main" | wc -l)
+            spec=$(grep -c 'operationId:' "docs/openapi/$svc.yaml")
+            echo "$svc: controladores=$code openapi=$spec"
+            if [ "$code" -ne "$spec" ]; then status=1; fi
+          done
+          exit $status
+
   terraform:
     runs-on: ubuntu-latest
 

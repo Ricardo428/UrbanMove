@@ -25,8 +25,8 @@ Lo que **no** hay, para ser honestos en la defensa: los contenedores de los serv
 **Qué ocurre.**
 1. El historial responde 502 por el gateway. Solo esa ruta falla; el log del gateway guarda el error con el `X-Correlation-Id` de la petición (`docker logs urbanmove-web | grep cid=<id>`).
 2. Reservar, iniciar y finalizar siguen funcionando, y availability y reservations siguen recibiendo sus eventos.
-3. Los tres eventos (`VehicleReserved`, `RideStarted`, `RideFinished`) están en la outbox de su productor, marcados como publicados, y esperan en la cola `urbanmove-history`. La DLQ no cambia: esperar no es fallar.
-4. Al arrancar History, consume lo pendiente y el historial queda con las 3 entradas, sin duplicados.
+3. Los tres eventos (`VehicleReserved`, `RideStarted`, `RideFinished`) están en la outbox de su productor, marcados como publicados, y esperan en la cola `urbanmove-history`. La DLQ no cambia: esperar no es fallar. Si History estaba haciendo long polling al pararla, SQS puede haberle entregado un mensaje que ya no procesará: queda "en vuelo" (invisible) hasta que vence el visibility timeout de 30 s y entonces vuelve a la cola. Por eso el script cuenta mensajes visibles más en vuelo (`queue_total` en `scripts/demo-lib.sh`).
+4. Al arrancar History, consume lo pendiente y el historial queda con las 3 entradas, sin duplicados. El mensaje que estaba en vuelo puede llegar unos 30 s más tarde que los otros dos, así que hay que esperar a los tres, no solo al último.
 
 **Explicación de un minuto.** Nadie llama a History: solo lee eventos. Cada evento se guarda primero en la outbox del servicio que lo produce, en la misma transacción que el cambio, y de ahí sale a SNS y a una cola SQS propia de History. Con History caído, los mensajes se acumulan en la cola sin perderse; reservas y viajes no se enteran. Al volver, History lee la cola y se pone al día. Si recibiera un evento dos veces, `processed_events` lo descartaría.
 
@@ -42,7 +42,7 @@ Lo que **no** hay, para ser honestos en la defensa: los contenedores de los serv
 1. La invocación termina con error (`FunctionError`) y su log lleva el identificador `lambda-marts-<uuid>` con el mart que falló y el motivo.
 2. `mart_refresh` no cambia: los marts se quedan como estaban. El dato está anticuado, no corrompido, y Analytics muestra cuánto con `dataUpTo` y `refreshed_at`.
 3. La operación sigue: availability responde con normalidad.
-4. Al volver Analytics, la siguiente ejecución (cada minuto, o a mano) termina bien y `mart_refresh` avanza. Una ejecución más no cambia el número de filas.
+4. Al volver Analytics, la siguiente ejecución (cada minuto, o a mano) termina bien y `mart_refresh` avanza. Justo al volver, la Lambda puede fallar unos segundos más (Java guarda en caché la IP de `analytics` y el contenedor reiniciado puede tener otra), así que el script reintenta cada 5 s durante un minuto, que es lo que haría EventBridge. Una ejecución más no cambia el número de filas.
 
 **Explicación de un minuto.** La Lambda solo lee del Data Lake y escribe en Analytics, y ningún servicio operacional depende de ella. Si falla, no hay reintento propio (`maximum_retry_attempts = 0`), porque no hace falta: cada ejecución recalcula las mismas ventanas completas desde el Data Lake y Analytics las sustituye en una transacción. La ejecución siguiente repara el hueco sin reproceso manual, y repetirla no duplica nada.
 
@@ -59,3 +59,5 @@ Lo que **no** hay, para ser honestos en la defensa: los contenedores de los serv
 | Qué evita que el fallo se propague | Nadie llama a History; eventos por cola | Nadie depende de la Lambda; escritura idempotente |
 
 Los scripts imprimen cada comprobación como `OK` o `FALLO` y terminan con código distinto de cero si alguna falla, así sirven también como evidencia reproducible.
+
+Ambos scripts se han ejecutado contra el sistema real (Docker Compose y LocalStack) desde Git Bash en Windows y terminan con "Fallo simulado superado". Dos detalles de esa plataforma: `awslocal` va con `MSYS_NO_PATHCONV=1`, porque Git Bash convertiría `/tmp/...` en una ruta de Windows antes de llegar al contenedor, y no se usa `--cli-binary-format`, porque el CLI de LocalStack es la v1 y esa opción solo existe en la v2.

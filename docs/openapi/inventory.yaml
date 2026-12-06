@@ -1,0 +1,340 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Inventory API
+  version: 1.0.0
+  description: 'Catálogo de bicicletas y patinetes como activos (tipo, número de serie, modelo, fecha de compra
+    y estado administrativo). No gestiona si un recurso está libre o reservado: eso es de Availability.'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Inventory
+  description: Catálogo de recursos
+paths:
+  /api/v1/inventory/vehicles:
+    post:
+      operationId: registerVehicle
+      tags:
+      - Inventory
+      summary: Registrar un recurso
+      description: |-
+        Roles necesarios: `MAINTENANCE` o `ADMIN`. Da de alta una bicicleta o un patinete nuevo.
+
+        Evento emitido: `VehiclePurchased` (Availability lo consume y deja el recurso `AVAILABLE` en la zona indicada).
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterVehicleRequest'
+            example:
+              vehicleType: SCOOTER
+              serialNumber: SN-98231
+              model: Xiaomi Pro 4
+              purchaseDate: '2026-10-13'
+              zoneId: zone-centro
+      responses:
+        '201':
+          description: Recurso registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleView'
+              example:
+                vehicleId: v-0042
+                vehicleType: SCOOTER
+                serialNumber: SN-98231
+                model: Xiaomi Pro 4
+                purchaseDate: '2026-10-13'
+                administrativeStatus: ACTIVE
+        '400':
+          description: Falta algún campo, `vehicleType` no es `BIKE` ni `SCOOTER`, o la fecha es posterior a hoy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: La fecha de compra no puede ser futura
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Ya existe un recurso con ese número de serie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: Ya existe un recurso con el número de serie SN-98231
+                correlationId: web-1a2b3c
+    get:
+      operationId: listVehicles
+      tags:
+      - Inventory
+      summary: Listar recursos
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN`. Devuelve el catálogo; ambos filtros son opcionales.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleType
+        in: query
+        required: false
+        description: Filtra por tipo.
+        schema:
+          $ref: '#/components/schemas/VehicleType'
+        example: SCOOTER
+      - name: administrativeStatus
+        in: query
+        required: false
+        description: Filtra por estado administrativo.
+        schema:
+          $ref: '#/components/schemas/AdministrativeStatus'
+        example: ACTIVE
+      responses:
+        '200':
+          description: Catálogo de recursos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleView'
+              example:
+              - vehicleId: v-0042
+                vehicleType: SCOOTER
+                serialNumber: SN-98231
+                model: Xiaomi Pro 4
+                purchaseDate: '2026-10-13'
+                administrativeStatus: ACTIVE
+        '400':
+          description: Un filtro tiene un valor no válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Valor de filtro no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/inventory/vehicles/{vehicleId}:
+    get:
+      operationId: getVehicle
+      tags:
+      - Inventory
+      summary: Consultar un recurso
+      description: 'Rol necesario: cualquier usuario autenticado.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleId
+        in: path
+        required: true
+        description: Identificador público del recurso.
+        schema:
+          type: string
+        example: v-0042
+      responses:
+        '200':
+          description: Datos del recurso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleView'
+              example:
+                vehicleId: v-0042
+                vehicleType: SCOOTER
+                serialNumber: SN-98231
+                model: Xiaomi Pro 4
+                purchaseDate: '2026-10-13'
+                administrativeStatus: ACTIVE
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: El recurso no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el recurso
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    VehicleType:
+      type: string
+      enum:
+      - BIKE
+      - SCOOTER
+      description: Tipo de recurso.
+    AdministrativeStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - RETIRED
+      description: Estado administrativo del recurso.
+    RegisterVehicleRequest:
+      type: object
+      required:
+      - vehicleType
+      - serialNumber
+      - model
+      - purchaseDate
+      - zoneId
+      properties:
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        serialNumber:
+          type: string
+          maxLength: 64
+          example: SN-98231
+        model:
+          type: string
+          maxLength: 128
+          example: Xiaomi Pro 4
+        purchaseDate:
+          type: string
+          format: date
+          description: No puede ser posterior a hoy.
+          example: '2026-10-13'
+        zoneId:
+          type: string
+          maxLength: 64
+          description: Zona en la que se pone en servicio por primera vez.
+          example: zone-centro
+    VehicleView:
+      type: object
+      required:
+      - vehicleId
+      - vehicleType
+      - serialNumber
+      - model
+      - purchaseDate
+      - administrativeStatus
+      properties:
+        vehicleId:
+          type: string
+          example: v-0042
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        serialNumber:
+          type: string
+        model:
+          type: string
+        purchaseDate:
+          type: string
+          format: date
+        administrativeStatus:
+          $ref: '#/components/schemas/AdministrativeStatus'
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

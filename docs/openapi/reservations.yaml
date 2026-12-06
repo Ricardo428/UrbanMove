@@ -1,0 +1,572 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Reservations API
+  version: 1.0.0
+  description: Ciclo de vida de la reserva (PENDING, CONFIRMED, CANCELLED, EXPIRED, REJECTED, USED). Evita reservar
+    dos veces el mismo recurso llamando de forma síncrona a Availability (ADR-002). Consume `RideStarted` para marcar
+    la reserva como `USED`.
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Reservations
+  description: Reservas de recursos
+paths:
+  /api/v1/reservations:
+    post:
+      operationId: createReservation
+      tags:
+      - Reservations
+      summary: Crear una reserva
+      description: |-
+        Rol necesario: `USER`. Guarda la reserva como `PENDING`, pide a Availability que reserve el vehículo con un `UPDATE` condicional (ADR-002) y, si lo consigue, publica el evento. Si Availability no responde en 5 s, responde 503 y la reserva queda `PENDING` y caduca sola.
+
+        Evento emitido: `VehicleReserved`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+            example:
+              vehicleId: v-0042
+      responses:
+        '201':
+          description: Reserva creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedReservation'
+              example:
+                reservationId: res-7731
+                vehicleId: v-0042
+                status: PENDING
+                expiresAt: '2026-10-13T10:20:00Z'
+        '400':
+          description: Falta `vehicleId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El vehicleId es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: El vehículo no existe. La reserva queda `REJECTED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el vehículo v-0042
+                correlationId: web-1a2b3c
+        '409':
+          description: El vehículo no está disponible. La reserva queda `REJECTED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El vehículo no está disponible
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability no responde a tiempo. La reserva queda `PENDING` y caduca sola.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+  /api/v1/reservations/overdue:
+    get:
+      operationId: listOverdueReservations
+      tags:
+      - Reservations
+      summary: Listar reservas vencidas (interno de la Lambda de expiración)
+      description: 'Rol necesario: `ADMIN` (cuenta de servicio de la Lambda, ADR-007). Devuelve los identificadores
+        de las reservas `PENDING` o `CONFIRMED` cuyo plazo ya ha vencido, las más antiguas primero y hasta 100 por
+        consulta; el resto sale en la consulta del minuto siguiente.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Reservas vencidas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverdueReservations'
+              example:
+                reservationIds:
+                - res-7731
+                - res-7740
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/reservations/{reservationId}:
+    get:
+      operationId: getReservation
+      tags:
+      - Reservations
+      summary: Consultar una reserva
+      description: 'Rol necesario: su propietario o un `ADMIN`.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: reservationId
+        in: path
+        required: true
+        description: Identificador de la reserva.
+        schema:
+          type: string
+        example: res-7731
+      responses:
+        '200':
+          description: Reserva.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+              example:
+                reservationId: res-7731
+                vehicleId: v-0042
+                userId: u-1001
+                status: CONFIRMED
+                createdAt: '2026-10-13T10:15:00Z'
+                expiresAt: '2026-10-13T10:31:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: La reserva es de otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La reserva es de otro usuario
+                correlationId: web-1a2b3c
+        '404':
+          description: La reserva no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la reserva res-7731
+                correlationId: web-1a2b3c
+  /api/v1/reservations/{reservationId}/confirm:
+    post:
+      operationId: confirmReservation
+      tags:
+      - Reservations
+      summary: Confirmar una reserva
+      description: 'Rol necesario: su propietario. Una reserva `PENDING` pasa a `CONFIRMED` y se amplía su plazo.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: reservationId
+        in: path
+        required: true
+        description: Identificador de la reserva.
+        schema:
+          type: string
+        example: res-7731
+      responses:
+        '200':
+          description: Reserva confirmada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmedReservation'
+              example:
+                reservationId: res-7731
+                status: CONFIRMED
+                expiresAt: '2026-10-13T10:31:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: La reserva es de otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La reserva es de otro usuario
+                correlationId: web-1a2b3c
+        '404':
+          description: La reserva no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la reserva res-7731
+                correlationId: web-1a2b3c
+        '409':
+          description: 'La reserva ya no está `PENDING`: caducó, se canceló o ya estaba confirmada.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La reserva ya no está pendiente
+                correlationId: web-1a2b3c
+  /api/v1/reservations/{reservationId}/cancel:
+    post:
+      operationId: cancelReservation
+      tags:
+      - Reservations
+      summary: Cancelar una reserva
+      description: |-
+        Rol necesario: su propietario. Cancela voluntariamente antes de que expire.
+
+        Evento emitido: `ReservationCancelled` (Availability libera el recurso).
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: reservationId
+        in: path
+        required: true
+        description: Identificador de la reserva.
+        schema:
+          type: string
+        example: res-7731
+      responses:
+        '200':
+          description: Reserva cancelada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelledReservation'
+              example:
+                reservationId: res-7731
+                status: CANCELLED
+                message: Reserva cancelada. El vehículo vuelve a estar disponible.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: La reserva es de otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La reserva es de otro usuario
+                correlationId: web-1a2b3c
+        '404':
+          description: La reserva no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la reserva res-7731
+                correlationId: web-1a2b3c
+        '409':
+          description: 'La reserva ya no se puede cancelar: está `EXPIRED`, `USED` o `CANCELLED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La reserva ya no se puede cancelar
+                correlationId: web-1a2b3c
+  /api/v1/reservations/{reservationId}/expire:
+    post:
+      operationId: expireReservation
+      tags:
+      - Reservations
+      summary: Expirar una reserva (interno de la Lambda de expiración)
+      description: |-
+        Rol necesario: `ADMIN` (cuenta de servicio de la Lambda). Marca como `EXPIRED` una reserva vencida. Es idempotente: si ya estaba `EXPIRED`, responde 200 sin volver a publicar el evento.
+
+        Evento emitido: `ReservationExpired`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: reservationId
+        in: path
+        required: true
+        description: Identificador de la reserva.
+        schema:
+          type: string
+        example: res-7731
+      responses:
+        '200':
+          description: Reserva expirada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpiredReservation'
+              example:
+                reservationId: res-7731
+                status: EXPIRED
+                expiredAt: '2026-10-13T10:20:05Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: La reserva no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la reserva res-7731
+                correlationId: web-1a2b3c
+        '409':
+          description: La reserva no ha vencido todavía, o ya está `USED` o `CANCELLED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La reserva no ha vencido
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    ReservationStatus:
+      type: string
+      enum:
+      - PENDING
+      - CONFIRMED
+      - CANCELLED
+      - EXPIRED
+      - REJECTED
+      - USED
+      description: '`PENDING` caduca a los 5 minutos; al confirmarla pasa a `CONFIRMED` con 15 minutos más; `USED`
+        cuando el usuario inicia el viaje con ella.'
+    CreateReservationRequest:
+      type: object
+      required:
+      - vehicleId
+      properties:
+        vehicleId:
+          type: string
+          maxLength: 64
+          example: v-0042
+    CreatedReservation:
+      type: object
+      required:
+      - reservationId
+      - vehicleId
+      - status
+      - expiresAt
+      properties:
+        reservationId:
+          type: string
+          example: res-7731
+        vehicleId:
+          type: string
+          example: v-0042
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        expiresAt:
+          type: string
+          format: date-time
+    Reservation:
+      type: object
+      required:
+      - reservationId
+      - vehicleId
+      - userId
+      - status
+      - createdAt
+      - expiresAt
+      properties:
+        reservationId:
+          type: string
+        vehicleId:
+          type: string
+        userId:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+    ConfirmedReservation:
+      type: object
+      required:
+      - reservationId
+      - status
+      - expiresAt
+      properties:
+        reservationId:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        expiresAt:
+          type: string
+          format: date-time
+    CancelledReservation:
+      type: object
+      required:
+      - reservationId
+      - status
+      - message
+      properties:
+        reservationId:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        message:
+          type: string
+    OverdueReservations:
+      type: object
+      required:
+      - reservationIds
+      properties:
+        reservationIds:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+          example:
+          - res-7731
+          - res-7740
+    ExpiredReservation:
+      type: object
+      required:
+      - reservationId
+      - status
+      - expiredAt
+      properties:
+        reservationId:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        expiredAt:
+          type: string
+          format: date-time
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

@@ -1,0 +1,331 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — History API
+  version: 1.0.0
+  description: 'Registro inmutable de lo que ocurre en el sistema. Solo lee eventos (cola `urbanmove-history`):
+    no llama a ningún servicio ni ningún servicio le llama. Guarda cada evento una sola vez gracias a `processed_events`.'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: History
+  description: Historial de reservas, viajes y operaciones
+paths:
+  /api/v1/history/me:
+    get:
+      operationId: getMyHistory
+      tags:
+      - History
+      summary: Mi historial
+      description: 'Rol necesario: `USER`. Reservas y viajes del usuario del token (el `userId` sale del token,
+        nunca de la URL). Ordenadas por el `timestamp` del evento, la más reciente primero. Un usuario sin actividad
+        recibe `entries: []`.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: limit
+        in: query
+        required: false
+        description: Número máximo de entradas.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+        example: 50
+      responses:
+        '200':
+          description: Entradas del historial.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyHistory'
+              example:
+                entries:
+                - eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b07
+                  type: RideFinished
+                  occurredAt: '2026-10-13T11:00:00Z'
+                  vehicleId: v-0042
+                  reservationId: null
+                  rideId: ride-5520
+                  details:
+                    originZoneId: zone-centro
+                    destinationZoneId: zone-norte
+                    durationMinutes: 30
+                    preliminaryCost: 4.5
+        '400':
+          description: '`limit` no es un número entre 1 y 200.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El limit debe estar entre 1 y 200
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de un usuario con rol `USER`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: Solo un USER tiene historial personal
+                correlationId: web-1a2b3c
+  /api/v1/history/vehicles/{vehicleId}:
+    get:
+      operationId: getVehicleHistory
+      tags:
+      - History
+      summary: Historial de un vehículo
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN`. Todo lo ocurrido con un vehículo: reservas, viajes,
+        retiradas y vueltas al servicio. History no consulta a Inventory: un `vehicleId` desconocido devuelve `entries:
+        []`, no 404.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleId
+        in: path
+        required: true
+        description: Identificador público del recurso.
+        schema:
+          type: string
+        example: v-0042
+      - name: limit
+        in: query
+        required: false
+        description: Número máximo de entradas.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+        example: 50
+      responses:
+        '200':
+          description: Entradas del historial del vehículo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleHistory'
+              example:
+                entries:
+                - eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b07
+                  type: RideFinished
+                  occurredAt: '2026-10-13T11:00:00Z'
+                  userId: u-1001
+                  vehicleId: v-0042
+                  reservationId: null
+                  rideId: ride-5520
+                  details:
+                    durationMinutes: 30
+        '400':
+          description: '`limit` no es un número entre 1 y 200.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El limit debe estar entre 1 y 200
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token es de un `USER`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: Solo MAINTENANCE o ADMIN pueden consultar el historial de un vehículo
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    MyHistoryEntry:
+      type: object
+      required:
+      - eventId
+      - type
+      - occurredAt
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: Tipo del evento de origen.
+          example: RideFinished
+        occurredAt:
+          type: string
+          format: date-time
+          description: '`timestamp` del evento (cuándo ocurrió), no cuándo llegó.'
+        vehicleId:
+          type: string
+          nullable: true
+        reservationId:
+          type: string
+          nullable: true
+        rideId:
+          type: string
+          nullable: true
+        details:
+          type: object
+          additionalProperties: true
+          description: Payload del evento tal como llegó, sin los campos que ya van fuera.
+    MyHistory:
+      type: object
+      required:
+      - entries
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyHistoryEntry'
+    VehicleHistoryEntry:
+      type: object
+      required:
+      - eventId
+      - type
+      - occurredAt
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: Tipo del evento de origen.
+          example: RideFinished
+        occurredAt:
+          type: string
+          format: date-time
+          description: '`timestamp` del evento (cuándo ocurrió), no cuándo llegó.'
+        vehicleId:
+          type: string
+          nullable: true
+        reservationId:
+          type: string
+          nullable: true
+        rideId:
+          type: string
+          nullable: true
+        details:
+          type: object
+          additionalProperties: true
+          description: Payload del evento tal como llegó, sin los campos que ya van fuera.
+        userId:
+          type: string
+          nullable: true
+    VehicleHistory:
+      type: object
+      required:
+      - entries
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleHistoryEntry'
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

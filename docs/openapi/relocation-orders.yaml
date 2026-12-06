@@ -1,0 +1,671 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Relocation Orders API
+  version: 1.0.0
+  description: 'Órdenes de recolocación: mover recursos de una zona con exceso a otra con déficit. Las crea el propio
+    servicio al consumir `DemandHotspotDetected` (elige la zona origen con más recursos y calcula la cantidad con
+    `RELOCATION_TARGET_AVAILABLE` y `RELOCATION_MIN_LEFT_IN_ORIGIN`) y las ejecuta un operario desde la app de mantenimiento.
+    El estado de los recursos es siempre de Availability.'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Relocation Orders
+  description: Órdenes de recolocación
+paths:
+  /api/v1/relocation-orders:
+    get:
+      operationId: listRelocationOrders
+      tags:
+      - Relocation Orders
+      summary: Listar órdenes de recolocación
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN`. Las más antiguas primero. No hay endpoint para crear
+        órdenes: nacen al consumir `DemandHotspotDetected` (una sola orden activa por zona destino y tipo).'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: status
+        in: query
+        required: false
+        description: Filtra por estado.
+        schema:
+          $ref: '#/components/schemas/RelocationOrderStatus'
+        example: OPEN
+      responses:
+        '200':
+          description: Órdenes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RelocationOrderSummary'
+              example:
+              - orderId: ro-210
+                fromZoneId: zone-norte
+                toZoneId: zone-centro
+                vehicleType: SCOOTER
+                quantity: 4
+                status: OPEN
+                createdAt: '2026-10-13T16:00:03Z'
+        '400':
+          description: '`status` no es uno de los cuatro estados.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Estado no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/relocation-orders/summary:
+    get:
+      operationId: getRelocationOrdersSummary
+      tags:
+      - Relocation Orders
+      summary: Resumen de órdenes por estado
+      description: 'Rol necesario: `ADMIN` (Analytics lo pide con su token de servicio para la instantánea del dashboard).
+        Solo lectura.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Recuento por estado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelocationSummary'
+              example:
+                OPEN: 2
+                IN_PROGRESS: 1
+                COMPLETED: 14
+                CANCELLED: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/relocation-orders/{orderId}:
+    get:
+      operationId: getRelocationOrder
+      tags:
+      - Relocation Orders
+      summary: Consultar una orden
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN`. Devuelve la orden con su operario y los recursos
+        retirados.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: ro-210
+      responses:
+        '200':
+          description: Orden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelocationOrder'
+              example:
+                orderId: ro-210
+                fromZoneId: zone-norte
+                toZoneId: zone-centro
+                vehicleType: SCOOTER
+                quantity: 4
+                status: IN_PROGRESS
+                operatorId: u-2001
+                vehicleIds:
+                - v-0051
+                - v-0052
+                - v-0054
+                createdAt: '2026-10-13T16:00:03Z'
+                pickedUpAt: '2026-10-13T16:40:00Z'
+                completedAt: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden ro-210
+                correlationId: web-1a2b3c
+  /api/v1/relocation-orders/{orderId}/pickup:
+    post:
+      operationId: pickupRelocationVehicles
+      tags:
+      - Relocation Orders
+      summary: Recoger los recursos
+      description: 'Rol necesario: `MAINTENANCE`. Reclama la orden (`OPEN → IN_PROGRESS`, `UPDATE` condicional,
+        así que dos operarios no la recogen a la vez) y retira cada recurso: comprueba con Availability que es del
+        tipo y de la zona origen y que está `AVAILABLE`, lo reclama en `relocation_order_vehicles` (un recurso no
+        puede estar en dos órdenes activas) y pide `WITHDRAWN`. Si algún recurso falla, se retiran los demás y la
+        respuesta dice cuál falló. Es repetible por el mismo operario. No emite evento.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: ro-210
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PickupRequest'
+            example:
+              vehicleIds:
+              - v-0051
+              - v-0052
+              - v-0053
+              - v-0054
+      responses:
+        '200':
+          description: Recursos retirados (parcial o totalmente).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PickedUp'
+              example:
+                orderId: ro-210
+                status: IN_PROGRESS
+                withdrawn:
+                - v-0051
+                - v-0052
+                - v-0054
+                rejected:
+                - vehicleId: v-0053
+                  reason: 'El vehículo no está disponible: RESERVED'
+        '400':
+          description: '`vehicleIds` está vacío o tiene más elementos que `quantity`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Hay más vehículos que quantity
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de `MAINTENANCE`, o la orden la recogió otro operario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La orden la recogió otro operario
+                correlationId: web-1a2b3c
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden ro-210
+                correlationId: web-1a2b3c
+        '409':
+          description: La orden no está `OPEN` (ni `IN_PROGRESS` del mismo operario), o no se pudo retirar ningún
+            recurso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: 'La orden ya no está OPEN: otro operario la recogió'
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability no responde y no se retiró ningún recurso. La orden sigue `IN_PROGRESS` del
+            mismo operario y la petición se puede repetir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+  /api/v1/relocation-orders/{orderId}/complete:
+    post:
+      operationId: completeRelocationOrder
+      tags:
+      - Relocation Orders
+      summary: Completar la orden
+      description: |-
+        Rol necesario: `MAINTENANCE`, y solo quien la recogió. Para cada recurso reclamado consulta su estado en Availability y lo lleva a `READY_FOR_SERVICE` en la zona destino y después a `AVAILABLE` (si un intento anterior se cortó a mitad, continúa desde donde se quedó). Después pasa la orden `IN_PROGRESS → COMPLETED` y publica el evento en la misma transacción. Reintento: si ya está `COMPLETED` por el mismo operario, devuelve la orden sin llamar a Availability ni emitir el evento otra vez.
+
+        Evento emitido: `RelocationOrderCompleted`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: ro-210
+      responses:
+        '200':
+          description: Orden completada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletedRelocationOrder'
+              example:
+                orderId: ro-210
+                status: COMPLETED
+                vehicleIds:
+                - v-0051
+                - v-0052
+                - v-0054
+                toZoneId: zone-centro
+                completedAt: '2026-10-13T17:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de `MAINTENANCE`, o la orden la recogió otro operario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La orden la recogió otro operario
+                correlationId: web-1a2b3c
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden ro-210
+                correlationId: web-1a2b3c
+        '409':
+          description: La orden no está `IN_PROGRESS` (ni `COMPLETED` por el mismo operario), no tiene recursos
+            retirados, o un recurso no está como se espera o Availability rechaza su transición.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La orden no está en IN_PROGRESS
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability no responde. La orden sigue `IN_PROGRESS` y se puede repetir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+  /api/v1/relocation-orders/{orderId}/cancel:
+    post:
+      operationId: cancelRelocationOrder
+      tags:
+      - Relocation Orders
+      summary: Cancelar la orden
+      description: 'Rol necesario: `ADMIN`. Cancela una orden que nadie ha recogido (`OPEN → CANCELLED`). No toca
+        ningún recurso. Al dejar de estar activa, un nuevo `DemandHotspotDetected` de esa zona y tipo puede crear
+        otra.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: ro-210
+      responses:
+        '200':
+          description: Orden cancelada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelledRelocationOrder'
+              example:
+                orderId: ro-210
+                status: CANCELLED
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden ro-210
+                correlationId: web-1a2b3c
+        '409':
+          description: La orden no está `OPEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La orden no está en OPEN
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    VehicleType:
+      type: string
+      enum:
+      - BIKE
+      - SCOOTER
+    RelocationOrderStatus:
+      type: string
+      enum:
+      - OPEN
+      - IN_PROGRESS
+      - COMPLETED
+      - CANCELLED
+      description: '`COMPLETED` y `CANCELLED` son finales. Solo se cancela desde `OPEN`.'
+    RelocationOrderSummary:
+      type: object
+      required:
+      - orderId
+      - fromZoneId
+      - toZoneId
+      - vehicleType
+      - quantity
+      - status
+      - createdAt
+      properties:
+        orderId:
+          type: string
+          example: ro-210
+        fromZoneId:
+          type: string
+          example: zone-norte
+        toZoneId:
+          type: string
+          example: zone-centro
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        quantity:
+          type: integer
+          minimum: 1
+          example: 4
+        status:
+          $ref: '#/components/schemas/RelocationOrderStatus'
+        createdAt:
+          type: string
+          format: date-time
+    RelocationOrder:
+      type: object
+      required:
+      - orderId
+      - fromZoneId
+      - toZoneId
+      - vehicleType
+      - quantity
+      - status
+      - createdAt
+      properties:
+        orderId:
+          type: string
+        fromZoneId:
+          type: string
+        toZoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        quantity:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/RelocationOrderStatus'
+        operatorId:
+          type: string
+          nullable: true
+        vehicleIds:
+          type: array
+          items:
+            type: string
+          description: Recursos retirados por la orden.
+        createdAt:
+          type: string
+          format: date-time
+        pickedUpAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    PickupRequest:
+      type: object
+      required:
+      - vehicleIds
+      properties:
+        vehicleIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: Como máximo `quantity` recursos de la zona origen.
+          example:
+          - v-0051
+          - v-0052
+          - v-0053
+          - v-0054
+    PickedUp:
+      type: object
+      required:
+      - orderId
+      - status
+      - withdrawn
+      - rejected
+      properties:
+        orderId:
+          type: string
+        status:
+          $ref: '#/components/schemas/RelocationOrderStatus'
+        withdrawn:
+          type: array
+          items:
+            type: string
+        rejected:
+          type: array
+          items:
+            type: object
+            required:
+            - vehicleId
+            - reason
+            properties:
+              vehicleId:
+                type: string
+              reason:
+                type: string
+    CompletedRelocationOrder:
+      type: object
+      required:
+      - orderId
+      - status
+      - vehicleIds
+      - toZoneId
+      - completedAt
+      properties:
+        orderId:
+          type: string
+        status:
+          $ref: '#/components/schemas/RelocationOrderStatus'
+        vehicleIds:
+          type: array
+          items:
+            type: string
+        toZoneId:
+          type: string
+        completedAt:
+          type: string
+          format: date-time
+    CancelledRelocationOrder:
+      type: object
+      required:
+      - orderId
+      - status
+      properties:
+        orderId:
+          type: string
+        status:
+          $ref: '#/components/schemas/RelocationOrderStatus'
+    RelocationSummary:
+      type: object
+      required:
+      - OPEN
+      - IN_PROGRESS
+      - COMPLETED
+      - CANCELLED
+      description: Los cuatro estados vienen siempre, también con 0 órdenes.
+      properties:
+        OPEN:
+          type: integer
+          minimum: 0
+        IN_PROGRESS:
+          type: integer
+          minimum: 0
+        COMPLETED:
+          type: integer
+          minimum: 0
+        CANCELLED:
+          type: integer
+          minimum: 0
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

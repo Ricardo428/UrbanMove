@@ -1,0 +1,683 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Availability API
+  version: 1.0.0
+  description: Única dueña del estado operativo y de la zona actual de cada recurso. Valida toda transición según
+    docs/states.md. Los endpoints marcados como internos los llaman otros servicios con token de servicio. Consume
+    los eventos `VehiclePurchased`, `ReservationCancelled`, `ReservationExpired` y `RideFinished`.
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Availability
+  description: Estado de los recursos
+paths:
+  /api/v1/availability:
+    get:
+      operationId: listAvailableVehicles
+      tags:
+      - Availability
+      summary: Listar recursos disponibles
+      description: 'Rol necesario: cualquier usuario autenticado. Devuelve los recursos en estado `AVAILABLE`. La
+        app de usuarios lo usa para ver bicicletas y patinetes por zona, y la Lambda de recolocación para contar
+        disponibles.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: zoneId
+        in: query
+        required: false
+        description: Filtra por zona.
+        schema:
+          type: string
+        example: zone-centro
+      - name: type
+        in: query
+        required: false
+        description: Filtra por tipo de recurso.
+        schema:
+          $ref: '#/components/schemas/VehicleType'
+        example: SCOOTER
+      responses:
+        '200':
+          description: Recursos disponibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AvailableVehicle'
+              example:
+              - vehicleId: v-0042
+                vehicleType: SCOOTER
+                zoneId: zone-centro
+                status: AVAILABLE
+        '400':
+          description: '`type` no es `BIKE` ni `SCOOTER`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Valor de type no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/availability/summary:
+    get:
+      operationId: getFleetSummary
+      tags:
+      - Availability
+      summary: Resumen de la flota
+      description: 'Rol necesario: `ADMIN` (Analytics lo pide con su token de servicio para la instantánea del dashboard).
+        Cuántos recursos hay en cada estado, en total y por zona. Solo lectura.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Recuento por estado y por zona.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetSummary'
+              example:
+                total: 42
+                byStatus:
+                  AVAILABLE: 30
+                  RESERVED: 2
+                  IN_USE: 5
+                  LOW_BATTERY: 1
+                  WITHDRAWN: 1
+                  CHARGING: 2
+                  REPAIRING: 1
+                  READY_FOR_SERVICE: 0
+                  RETIRED: 0
+                byZone:
+                - zoneId: zone-centro
+                  AVAILABLE: 18
+                  RESERVED: 1
+                  IN_USE: 3
+                  LOW_BATTERY: 1
+                  WITHDRAWN: 0
+                  CHARGING: 1
+                  REPAIRING: 0
+                  READY_FOR_SERVICE: 0
+                  RETIRED: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/availability/{vehicleId}:
+    get:
+      operationId: getVehicleState
+      tags:
+      - Availability
+      summary: Consultar el estado de un recurso
+      description: 'Rol necesario: cualquier usuario autenticado. Devuelve el estado y la zona actual.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleId
+        in: path
+        required: true
+        description: Identificador público del recurso.
+        schema:
+          type: string
+        example: v-0042
+      responses:
+        '200':
+          description: Estado del recurso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailableVehicle'
+              example:
+                vehicleId: v-0042
+                vehicleType: SCOOTER
+                zoneId: zone-centro
+                status: RESERVED
+                reservationId: res-7731
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: El recurso no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el vehículo v-0042
+                correlationId: web-1a2b3c
+  /api/v1/availability/{vehicleId}/reserve:
+    post:
+      operationId: reserveVehicle
+      tags:
+      - Availability
+      summary: Reservar un recurso (interno de Reservations)
+      description: 'Rol necesario: `ADMIN` (cuenta de servicio `svc-reservations`, ADR-006). Pasa el recurso de
+        `AVAILABLE` a `RESERVED` con un `UPDATE` condicional atómico: si dos peticiones llegan a la vez, solo una
+        gana (ADR-002). Es idempotente por `reservationId`. No emite eventos: los publica Reservations.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleId
+        in: path
+        required: true
+        description: Identificador público del recurso.
+        schema:
+          type: string
+        example: v-0042
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReserveRequest'
+            example:
+              reservationId: res-7731
+      responses:
+        '200':
+          description: Recurso reservado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReserveResponse'
+              example:
+                vehicleId: v-0042
+                vehicleType: SCOOTER
+                status: RESERVED
+                reservationId: res-7731
+                zoneId: zone-centro
+        '400':
+          description: Falta `reservationId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El reservationId es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: El recurso no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el vehículo v-0042
+                correlationId: web-1a2b3c
+        '409':
+          description: El recurso no está `AVAILABLE` y la reserva no es la que ya lo tiene.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El vehículo v-0042 no está en estado AVAILABLE
+                correlationId: web-1a2b3c
+  /api/v1/availability/{vehicleId}/start:
+    post:
+      operationId: startVehicleUse
+      tags:
+      - Availability
+      summary: Iniciar el uso de un recurso (interno de Rides)
+      description: 'Rol necesario: `ADMIN` (cuenta de servicio `svc-rides`). Pasa el recurso a `IN_USE` desde `AVAILABLE`
+        (viaje sin reserva) o desde `RESERVED` (viaje con la reserva indicada). Devuelve la zona actual, que Rides
+        guarda como origen. No emite eventos: los publica Rides.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleId
+        in: path
+        required: true
+        description: Identificador público del recurso.
+        schema:
+          type: string
+        example: v-0042
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRequest'
+            example:
+              rideId: ride-5520
+              reservationId: res-7731
+      responses:
+        '200':
+          description: Recurso en uso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StateResponse'
+              example:
+                vehicleId: v-0042
+                vehicleType: SCOOTER
+                status: IN_USE
+                zoneId: zone-centro
+        '400':
+          description: Falta `rideId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El rideId es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: El recurso no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el vehículo v-0042
+                correlationId: web-1a2b3c
+        '409':
+          description: El recurso no está `AVAILABLE`, o está `RESERVED` por otra reserva.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El vehículo v-0042 no está en estado AVAILABLE
+                correlationId: web-1a2b3c
+  /api/v1/availability/{vehicleId}/state:
+    put:
+      operationId: changeVehicleState
+      tags:
+      - Availability
+      summary: Cambiar el estado de un recurso (interno de Mantenimiento y Recolocación)
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN` (también las cuentas de servicio de los servicios
+        de órdenes). Solicita una transición que no sea reservar ni iniciar viaje: retirada, recarga, reparación,
+        vuelta al servicio, recolocación o baja. Availability la valida contra docs/states.md. Si cambia la zona
+        (recolocación), se indica `zoneId`. Pedir el estado en el que ya está el recurso (y la misma zona) responde
+        200 sin cambiar nada, para que un reintento no dé un 409 falso.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: vehicleId
+        in: path
+        required: true
+        description: Identificador público del recurso.
+        schema:
+          type: string
+        example: v-0042
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeStateRequest'
+            example:
+              state: WITHDRAWN
+              reason: Orden de mantenimiento mo-310
+      responses:
+        '200':
+          description: Estado actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StateResponse'
+              example:
+                vehicleId: v-0042
+                vehicleType: SCOOTER
+                status: WITHDRAWN
+                zoneId: zone-norte
+        '400':
+          description: '`state` no es uno de los nueve estados definidos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Estado no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: El recurso no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el vehículo v-0042
+                correlationId: web-1a2b3c
+        '409':
+          description: La transición no está permitida desde el estado actual (por ejemplo, `RETIRED` desde `IN_USE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: 'Transición no permitida: IN_USE a RETIRED'
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    VehicleType:
+      type: string
+      enum:
+      - BIKE
+      - SCOOTER
+      description: Tipo de recurso.
+    VehicleStatus:
+      type: string
+      description: Estado operativo del recurso (docs/states.md).
+      enum:
+      - AVAILABLE
+      - RESERVED
+      - IN_USE
+      - LOW_BATTERY
+      - WITHDRAWN
+      - CHARGING
+      - REPAIRING
+      - READY_FOR_SERVICE
+      - RETIRED
+    AvailableVehicle:
+      type: object
+      required:
+      - vehicleId
+      - vehicleType
+      - zoneId
+      - status
+      properties:
+        vehicleId:
+          type: string
+          example: v-0042
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        zoneId:
+          type: string
+          example: zone-centro
+        status:
+          $ref: '#/components/schemas/VehicleStatus'
+        reservationId:
+          type: string
+          nullable: true
+          description: Solo cuando el recurso está `RESERVED`.
+          example: res-7731
+    ReserveRequest:
+      type: object
+      required:
+      - reservationId
+      properties:
+        reservationId:
+          type: string
+          maxLength: 64
+          example: res-7731
+    ReserveResponse:
+      type: object
+      required:
+      - vehicleId
+      - vehicleType
+      - status
+      - reservationId
+      - zoneId
+      properties:
+        vehicleId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        status:
+          $ref: '#/components/schemas/VehicleStatus'
+        reservationId:
+          type: string
+        zoneId:
+          type: string
+    StartRequest:
+      type: object
+      required:
+      - rideId
+      properties:
+        rideId:
+          type: string
+          maxLength: 64
+          example: ride-5520
+        reservationId:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: 'Opcional: solo si el viaje parte de una reserva.'
+          example: res-7731
+    ChangeStateRequest:
+      type: object
+      required:
+      - state
+      properties:
+        state:
+          $ref: '#/components/schemas/VehicleStatus'
+        reason:
+          type: string
+          maxLength: 255
+          nullable: true
+          example: Orden de mantenimiento mo-310
+        zoneId:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: Nueva zona del recurso (recolocación).
+    StateResponse:
+      type: object
+      required:
+      - vehicleId
+      - vehicleType
+      - status
+      - zoneId
+      properties:
+        vehicleId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        status:
+          $ref: '#/components/schemas/VehicleStatus'
+        zoneId:
+          type: string
+    FleetSummary:
+      type: object
+      required:
+      - total
+      - byStatus
+      - byZone
+      description: Los nueve estados vienen siempre, también con 0 recursos. Las zonas salen ordenadas por `zoneId`;
+        una zona sin recursos no aparece.
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          example: 42
+        byStatus:
+          type: object
+          additionalProperties:
+            type: integer
+          properties:
+            AVAILABLE:
+              type: integer
+              minimum: 0
+            RESERVED:
+              type: integer
+              minimum: 0
+            IN_USE:
+              type: integer
+              minimum: 0
+            LOW_BATTERY:
+              type: integer
+              minimum: 0
+            WITHDRAWN:
+              type: integer
+              minimum: 0
+            CHARGING:
+              type: integer
+              minimum: 0
+            REPAIRING:
+              type: integer
+              minimum: 0
+            READY_FOR_SERVICE:
+              type: integer
+              minimum: 0
+            RETIRED:
+              type: integer
+              minimum: 0
+        byZone:
+          type: array
+          items:
+            type: object
+            required:
+            - zoneId
+            properties:
+              zoneId:
+                type: string
+                example: zone-centro
+              AVAILABLE:
+                type: integer
+                minimum: 0
+              RESERVED:
+                type: integer
+                minimum: 0
+              IN_USE:
+                type: integer
+                minimum: 0
+              LOW_BATTERY:
+                type: integer
+                minimum: 0
+              WITHDRAWN:
+                type: integer
+                minimum: 0
+              CHARGING:
+                type: integer
+                minimum: 0
+              REPAIRING:
+                type: integer
+                minimum: 0
+              READY_FOR_SERVICE:
+                type: integer
+                minimum: 0
+              RETIRED:
+                type: integer
+                minimum: 0
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

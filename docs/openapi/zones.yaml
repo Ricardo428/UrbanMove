@@ -1,0 +1,455 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Zones API
+  version: 1.0.0
+  description: Catálogo de zonas de operación de la ciudad y sus restricciones de aparcamiento.
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Zones
+  description: Zonas de operación
+paths:
+  /api/v1/zones:
+    get:
+      operationId: listZones
+      tags:
+      - Zones
+      summary: Listar zonas
+      description: 'Rol necesario: cualquier usuario autenticado. Devuelve las zonas de operación.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: active
+        in: query
+        required: false
+        description: Filtra por zonas activas o inactivas.
+        schema:
+          type: boolean
+        example: true
+      responses:
+        '200':
+          description: Zonas de operación.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ZoneSummary'
+              example:
+              - zoneId: zone-centro
+                name: Centro
+                parkingAllowed: true
+                active: true
+              - zoneId: zone-norte
+                name: Norte
+                parkingAllowed: true
+                active: true
+        '400':
+          description: El valor de `active` no es `true` ni `false`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Valor de active no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createZone
+      tags:
+      - Zones
+      summary: Crear una zona
+      description: 'Rol necesario: `ADMIN`. Da de alta una zona de operación, que nace activa.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateZoneRequest'
+            example:
+              zoneId: zone-sur
+              name: Sur
+              parkingAllowed: true
+              center:
+                lat: 28.0997
+                lon: -15.4134
+              radiusMeters: 600
+      responses:
+        '201':
+          description: Zona creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneView'
+              example:
+                zoneId: zone-sur
+                name: Sur
+                parkingAllowed: true
+                active: true
+                center:
+                  lat: 28.0997
+                  lon: -15.4134
+                radiusMeters: 600
+        '400':
+          description: Falta `zoneId` o `name`, o el radio no es positivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El radio debe ser positivo
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Ya existe una zona con ese `zoneId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La zona ya existe
+                correlationId: web-1a2b3c
+  /api/v1/zones/{zoneId}:
+    get:
+      operationId: getZone
+      tags:
+      - Zones
+      summary: Consultar una zona
+      description: 'Rol necesario: cualquier usuario autenticado. Rides la usa al finalizar un viaje para comprobar
+        que se puede aparcar en el destino.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: zoneId
+        in: path
+        required: true
+        description: Identificador de la zona.
+        schema:
+          type: string
+        example: zone-centro
+      responses:
+        '200':
+          description: Zona con sus metadatos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneView'
+              example:
+                zoneId: zone-centro
+                name: Centro
+                parkingAllowed: true
+                active: true
+                center:
+                  lat: 28.1235
+                  lon: -15.4363
+                radiusMeters: 800
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: La zona no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la zona
+                correlationId: web-1a2b3c
+    put:
+      operationId: updateZone
+      tags:
+      - Zones
+      summary: Actualizar una zona
+      description: 'Rol necesario: `ADMIN`. Cambia las restricciones o los metadatos de una zona, o la desactiva
+        con `active: false`.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: zoneId
+        in: path
+        required: true
+        description: Identificador de la zona.
+        schema:
+          type: string
+        example: zone-sur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateZoneRequest'
+            example:
+              name: Sur
+              parkingAllowed: false
+              active: true
+              center:
+                lat: 28.0997
+                lon: -15.4134
+              radiusMeters: 600
+      responses:
+        '200':
+          description: Zona actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneView'
+              example:
+                zoneId: zone-sur
+                name: Sur
+                parkingAllowed: false
+                active: true
+                center:
+                  lat: 28.0997
+                  lon: -15.4134
+                radiusMeters: 600
+        '400':
+          description: Faltan campos o el radio no es positivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El radio debe ser positivo
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: La zona no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la zona
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    Center:
+      type: object
+      required:
+      - lat
+      - lon
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 28.1235
+        lon:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: -15.4363
+    ZoneSummary:
+      type: object
+      required:
+      - zoneId
+      - name
+      - parkingAllowed
+      - active
+      properties:
+        zoneId:
+          type: string
+          example: zone-centro
+        name:
+          type: string
+          example: Centro
+        parkingAllowed:
+          type: boolean
+        active:
+          type: boolean
+    ZoneView:
+      type: object
+      required:
+      - zoneId
+      - name
+      - parkingAllowed
+      - active
+      - center
+      - radiusMeters
+      properties:
+        zoneId:
+          type: string
+          example: zone-centro
+        name:
+          type: string
+          example: Centro
+        parkingAllowed:
+          type: boolean
+        active:
+          type: boolean
+        center:
+          $ref: '#/components/schemas/Center'
+        radiusMeters:
+          type: integer
+          minimum: 1
+          example: 800
+    CreateZoneRequest:
+      type: object
+      required:
+      - zoneId
+      - name
+      - center
+      - radiusMeters
+      properties:
+        zoneId:
+          type: string
+          maxLength: 64
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]*$
+          example: zone-sur
+        name:
+          type: string
+          maxLength: 128
+          example: Sur
+        parkingAllowed:
+          type: boolean
+          description: Si se omite, se asume `true`.
+          example: true
+        center:
+          $ref: '#/components/schemas/Center'
+        radiusMeters:
+          type: integer
+          minimum: 1
+          example: 600
+    UpdateZoneRequest:
+      type: object
+      required:
+      - name
+      - parkingAllowed
+      - active
+      - center
+      - radiusMeters
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        parkingAllowed:
+          type: boolean
+        active:
+          type: boolean
+          description: Con `false` la zona deja de aceptar nuevos aparcamientos; los vehículos que ya están en ella
+            se conservan.
+        center:
+          $ref: '#/components/schemas/Center'
+        radiusMeters:
+          type: integer
+          minimum: 1
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

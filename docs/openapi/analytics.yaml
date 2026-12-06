@@ -1,0 +1,1665 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Analytics API
+  version: 1.0.0
+  description: 'Consultas agregadas para el dashboard y para la Lambda de recolocación. Tiene dos fuentes: los data
+    marts de `analytics_db` (tendencias, construidos por la Lambda de marts desde `curated/`) y una instantánea
+    en vivo pedida a los servicios dueños. No recibe ni emite eventos y ningún servicio operacional depende de él.
+    Todas las rutas exigen rol `ADMIN`: el dashboard entra como `ADMIN` y las Lambdas con su token de servicio.'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Demand
+  description: Mart de demanda (entrada de la regla de recolocación)
+- name: Rides
+  description: Mart de viajes
+- name: Reservations
+  description: Mart de reservas
+- name: Maintenance
+  description: Mart de mantenimiento
+- name: Operations
+  description: Mart de recolocación
+- name: Live
+  description: Instantánea en vivo de los servicios dueños
+- name: Marts
+  description: Estado y escritura de los marts
+paths:
+  /api/v1/analytics/demand:
+    get:
+      operationId: getDemandWindow
+      tags:
+      - Demand
+      summary: Demanda por zona y tipo en la ventana reciente
+      description: 'Rol necesario: `ADMIN` (la Lambda de recolocación lo llama con `svc-relocation`). Fuente: `mart_demand`.
+        Cuenta cada `VehicleReserved` de la zona y cada `RideStarted` sin reserva en la zona de origen; las reservas
+        rechazadas no emiten evento, así que no cuentan. Omite los eventos de tipo `UNKNOWN`. No incluye los vehículos
+        disponibles: los da Availability.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: windowMinutes
+        in: query
+        required: false
+        description: Tamaño de la ventana en minutos; se redondea hacia arriba a un múltiplo de 15.
+        schema:
+          type: integer
+          minimum: 15
+          maximum: 180
+          default: 60
+        example: 60
+      responses:
+        '200':
+          description: Peticiones por zona y tipo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandWindow'
+              example:
+                windowStart: '2026-10-13T15:00:00Z'
+                windowEnd: '2026-10-13T16:00:00Z'
+                dataUpTo: '2026-10-13T15:58:40Z'
+                zones:
+                - zoneId: zone-centro
+                  vehicleType: SCOOTER
+                  reservations: 11
+                  ridesWithoutReservation: 3
+                  requests: 14
+        '400':
+          description: '`windowMinutes` no es un número entre 15 y 180.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: windowMinutes debe estar entre 15 y 180
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/demand/series:
+    get:
+      operationId: getDemandSeries
+      tags:
+      - Demand
+      summary: Serie de demanda por franja
+      description: 'Rol necesario: `ADMIN`. Fuente: `mart_demand`. Las mismas peticiones que `/demand`, como serie
+        por franja, zona y tipo; incluye las de tipo `UNKNOWN`. Alimenta el gráfico de demanda por franja del dashboard.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: from
+        in: query
+        required: false
+        description: Inicio del intervalo `[from, to)` en ISO 8601 (UTC). Por defecto, las últimas 24 h.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-13T00:00:00Z'
+      - name: to
+        in: query
+        required: false
+        description: Fin del intervalo `[from, to)`. Debe ser posterior a `from`; máximo 31 días de intervalo.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-14T00:00:00Z'
+      - name: zoneId
+        in: query
+        required: false
+        description: Filtra por zona.
+        schema:
+          type: string
+        example: zone-centro
+      - name: vehicleType
+        in: query
+        required: false
+        description: Filtra por tipo de recurso.
+        schema:
+          type: string
+          enum:
+          - BIKE
+          - SCOOTER
+        example: SCOOTER
+      - name: granularity
+        in: query
+        required: false
+        description: Cómo se agrupan las filas en el tiempo. Solo se puede pedir una granularidad igual o más gruesa
+          que la del mart.
+        schema:
+          type: string
+          enum:
+          - 15m
+          - hour
+          - day
+          default: hour
+        example: hour
+      responses:
+        '200':
+          description: Serie de demanda.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandSeries'
+              example:
+                dataAsOf: '2026-10-13T16:04:12Z'
+                dataUpTo: '2026-10-13T16:03:41Z'
+                granularity: hour
+                rows:
+                - bucketStart: '2026-10-13T15:00:00Z'
+                  zoneId: zone-centro
+                  vehicleType: SCOOTER
+                  reservations: 8
+                  ridesWithoutReservation: 6
+                  requests: 14
+        '400':
+          description: Fecha mal formada, `from` no anterior a `to`, `granularity` no permitida, `vehicleType` desconocido
+            o intervalo de más de 31 días.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: from debe ser anterior a to
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/rides:
+    get:
+      operationId: getRidesMart
+      tags:
+      - Rides
+      summary: Viajes por hora, zona y tipo (o por ruta)
+      description: 'Rol necesario: `ADMIN`. Fuente: `mart_rides`. Viajes terminados por hora de fin, zona de origen
+        y de destino, con duración y coste. `zoneId` filtra por zona de origen. Con `groupBy=route` devuelve los
+        pares origen-destino ordenados por número de viajes (`limit` solo se admite con `groupBy=route`).'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: from
+        in: query
+        required: false
+        description: Inicio del intervalo `[from, to)` en ISO 8601 (UTC). Por defecto, las últimas 24 h.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-13T00:00:00Z'
+      - name: to
+        in: query
+        required: false
+        description: Fin del intervalo `[from, to)`. Debe ser posterior a `from`; máximo 31 días de intervalo.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-14T00:00:00Z'
+      - name: zoneId
+        in: query
+        required: false
+        description: Filtra por zona.
+        schema:
+          type: string
+        example: zone-centro
+      - name: vehicleType
+        in: query
+        required: false
+        description: Filtra por tipo de recurso.
+        schema:
+          type: string
+          enum:
+          - BIKE
+          - SCOOTER
+        example: SCOOTER
+      - name: granularity
+        in: query
+        required: false
+        description: Cómo se agrupan las filas en el tiempo. Solo se puede pedir una granularidad igual o más gruesa
+          que la del mart.
+        schema:
+          type: string
+          enum:
+          - hour
+          - day
+          default: hour
+        example: hour
+      - name: groupBy
+        in: query
+        required: false
+        description: Con `route` devuelve pares origen-destino.
+        schema:
+          type: string
+          enum:
+          - route
+      - name: limit
+        in: query
+        required: false
+        description: Número de rutas (solo con `groupBy=route`).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+      responses:
+        '200':
+          description: Viajes por franja, o rutas con `groupBy=route`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/RidesSeries'
+                - $ref: '#/components/schemas/RoutesResponse'
+              example:
+                dataAsOf: '2026-10-13T16:04:12Z'
+                granularity: hour
+                rows:
+                - bucketStart: '2026-10-13T11:00:00Z'
+                  originZoneId: zone-centro
+                  destinationZoneId: zone-norte
+                  vehicleType: SCOOTER
+                  rides: 5
+                  avgDurationMinutes: 27.4
+                  totalCost: 21.5
+        '400':
+          description: Fecha mal formada, `from` no anterior a `to`, `granularity` no permitida, `vehicleType` desconocido
+            o intervalo de más de 31 días.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: from debe ser anterior a to
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/reservations:
+    get:
+      operationId: getReservationsMart
+      tags:
+      - Reservations
+      summary: Reservas por día, zona y tipo
+      description: 'Rol necesario: `ADMIN`. Fuente: `mart_reservations`. Cuántas reservas se crean y cómo terminan
+        (usadas, canceladas, expiradas o sin resolver); cada reserva cuenta en el día en que se creó. Un día entra
+        si su comienzo (00:00 UTC) cae en `[from, to)`.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: from
+        in: query
+        required: false
+        description: Inicio del intervalo `[from, to)` en ISO 8601 (UTC). Por defecto, las últimas 24 h.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-13T00:00:00Z'
+      - name: to
+        in: query
+        required: false
+        description: Fin del intervalo `[from, to)`. Debe ser posterior a `from`; máximo 31 días de intervalo.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-14T00:00:00Z'
+      - name: zoneId
+        in: query
+        required: false
+        description: Filtra por zona.
+        schema:
+          type: string
+        example: zone-centro
+      - name: vehicleType
+        in: query
+        required: false
+        description: Filtra por tipo de recurso.
+        schema:
+          type: string
+          enum:
+          - BIKE
+          - SCOOTER
+        example: SCOOTER
+      - name: granularity
+        in: query
+        required: false
+        description: Cómo se agrupan las filas en el tiempo. Solo se puede pedir una granularidad igual o más gruesa
+          que la del mart.
+        schema:
+          type: string
+          enum:
+          - day
+          default: day
+        example: day
+      responses:
+        '200':
+          description: Reservas por día.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationsSeries'
+              example:
+                dataAsOf: '2026-10-13T16:04:12Z'
+                granularity: day
+                rows:
+                - day: '2026-10-13'
+                  zoneId: zone-centro
+                  vehicleType: SCOOTER
+                  created: 20
+                  used: 12
+                  cancelled: 3
+                  expired: 4
+                  pending: 1
+                  expiredRate: 0.2
+        '400':
+          description: Fecha mal formada, `from` no anterior a `to`, `granularity` no permitida, `vehicleType` desconocido
+            o intervalo de más de 31 días.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: from debe ser anterior a to
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/maintenance:
+    get:
+      operationId: getMaintenanceMart
+      tags:
+      - Maintenance
+      summary: Mantenimiento por día y motivo
+      description: 'Rol necesario: `ADMIN`. Fuente: `mart_maintenance`. Detecciones de batería baja, retiradas y
+        reincorporaciones por día y motivo, y el tiempo medio fuera de servicio. Los filtros `zoneId` y `vehicleType`
+        no existen en este mart.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: from
+        in: query
+        required: false
+        description: Inicio del intervalo `[from, to)` en ISO 8601 (UTC). Por defecto, las últimas 24 h.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-13T00:00:00Z'
+      - name: to
+        in: query
+        required: false
+        description: Fin del intervalo `[from, to)`. Debe ser posterior a `from`; máximo 31 días de intervalo.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-14T00:00:00Z'
+      - name: reason
+        in: query
+        required: false
+        description: Filtra por motivo.
+        schema:
+          type: string
+          enum:
+          - BATTERY_LOW
+          - FAULT
+          - USAGE
+          - UNKNOWN
+        example: BATTERY_LOW
+      - name: granularity
+        in: query
+        required: false
+        description: Cómo se agrupan las filas en el tiempo. Solo se puede pedir una granularidad igual o más gruesa
+          que la del mart.
+        schema:
+          type: string
+          enum:
+          - day
+          default: day
+        example: day
+      responses:
+        '200':
+          description: Mantenimiento por día.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceSeries'
+              example:
+                dataAsOf: '2026-10-13T16:04:12Z'
+                dataUpTo: '2026-10-13T16:03:41Z'
+                granularity: day
+                rows:
+                - day: '2026-10-13'
+                  reason: BATTERY_LOW
+                  detected: 6
+                  withdrawn: 5
+                  returned: 4
+                  avgHoursOutOfService: 3.2
+        '400':
+          description: Fecha mal formada, `from` no anterior a `to`, `granularity` o `reason` no permitidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: reason no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/operations:
+    get:
+      operationId: getOperationsMart
+      tags:
+      - Operations
+      summary: Recolocación por día, zona y tipo
+      description: 'Rol necesario: `ADMIN`. Fuente: `mart_operations`. Zonas con demanda no atendida detectadas,
+        órdenes de recolocación creadas y completadas, y el retraso medio entre crear y completar.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: from
+        in: query
+        required: false
+        description: Inicio del intervalo `[from, to)` en ISO 8601 (UTC). Por defecto, las últimas 24 h.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-13T00:00:00Z'
+      - name: to
+        in: query
+        required: false
+        description: Fin del intervalo `[from, to)`. Debe ser posterior a `from`; máximo 31 días de intervalo.
+        schema:
+          type: string
+          format: date-time
+        example: '2026-10-14T00:00:00Z'
+      - name: zoneId
+        in: query
+        required: false
+        description: Filtra por zona.
+        schema:
+          type: string
+        example: zone-centro
+      - name: vehicleType
+        in: query
+        required: false
+        description: Filtra por tipo de recurso.
+        schema:
+          type: string
+          enum:
+          - BIKE
+          - SCOOTER
+        example: SCOOTER
+      - name: granularity
+        in: query
+        required: false
+        description: Cómo se agrupan las filas en el tiempo. Solo se puede pedir una granularidad igual o más gruesa
+          que la del mart.
+        schema:
+          type: string
+          enum:
+          - day
+          default: day
+        example: day
+      responses:
+        '200':
+          description: Operaciones por día.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationsSeries'
+              example:
+                dataAsOf: '2026-10-13T16:04:12Z'
+                dataUpTo: '2026-10-13T16:03:41Z'
+                granularity: day
+                rows:
+                - day: '2026-10-13'
+                  zoneId: zone-centro
+                  vehicleType: SCOOTER
+                  hotspots: 3
+                  ordersCreated: 1
+                  ordersCompleted: 1
+                  avgDelayMinutes: 90.0
+        '400':
+          description: Fecha mal formada, `from` no anterior a `to`, `granularity` no permitida, `vehicleType` desconocido
+            o intervalo de más de 31 días.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: from debe ser anterior a to
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/overview:
+    get:
+      operationId: getOverview
+      tags:
+      - Live
+      summary: Instantánea del sistema
+      description: 'Rol necesario: `ADMIN`. Fuente: los servicios dueños, en vivo (Availability, Maintenance Orders
+        y Relocation Orders, con su token de servicio, solo lectura y 2 s de timeout). Es la parte "ahora mismo"
+        del dashboard.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Instantánea.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+              example:
+                generatedAt: '2026-10-13T16:05:00Z'
+                fleet:
+                  total: 40
+                  byStatus:
+                    AVAILABLE: 24
+                    RESERVED: 3
+                    IN_USE: 5
+                    LOW_BATTERY: 2
+                    WITHDRAWN: 1
+                    CHARGING: 3
+                    REPAIRING: 2
+                    READY_FOR_SERVICE: 0
+                    RETIRED: 0
+                  byZone:
+                  - zoneId: zone-centro
+                    AVAILABLE: 2
+                    RESERVED: 1
+                    IN_USE: 3
+                    LOW_BATTERY: 0
+                    WITHDRAWN: 0
+                    CHARGING: 0
+                    REPAIRING: 0
+                    READY_FOR_SERVICE: 0
+                    RETIRED: 0
+                maintenanceOrders:
+                  OPEN: 2
+                  WITHDRAWN: 1
+                  IN_PROGRESS: 4
+                  COMPLETED: 17
+                relocationOrders:
+                  OPEN: 1
+                  IN_PROGRESS: 0
+                  COMPLETED: 3
+                  CANCELLED: 0
+                sources:
+                  availability: UP
+                  maintenance-orders: UP
+                  relocation-orders: UP
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/system-health:
+    get:
+      operationId: getSystemHealth
+      tags:
+      - Live
+      summary: Salud del sistema
+      description: 'Rol necesario: `ADMIN`. Fuente: servicios y colas, en vivo. Llama al `/actuator/health` de cada
+        servicio (2 s de timeout) y lee de SQS los mensajes visibles de cada cola `*-dlq`. Analytics no se incluye
+        a sí mismo.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Estado de los servicios y de las DLQ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemHealth'
+              example:
+                generatedAt: '2026-10-13T16:05:00Z'
+                services:
+                - name: reservations
+                  status: UP
+                - name: history
+                  status: DOWN
+                deadLetterQueues:
+                - queue: urbanmove-history-dlq
+                  messages: 0
+                failedEvents: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/marts:
+    get:
+      operationId: listMartRefreshes
+      tags:
+      - Marts
+      summary: Estado de los marts
+      description: 'Rol necesario: `ADMIN`. Cuándo se actualizó cada mart por última vez y qué ventana cubrió. Es
+        lo que el dashboard enseña como "datos de las 16:04".'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Estado de cada mart.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MartRefresh'
+              example:
+              - mart: mart_demand
+                refreshedAt: '2026-10-13T16:04:12Z'
+                dataUpTo: '2026-10-13T16:03:41Z'
+                windowFrom: '2026-10-12T00:00:00Z'
+                windowTo: '2026-10-13T16:00:00Z'
+                rowsWritten: 96
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/analytics/marts/{mart}:
+    put:
+      operationId: writeMartWindow
+      tags:
+      - Marts
+      summary: Escribir una ventana de un mart (interno)
+      description: 'Rol necesario: `ADMIN` (la Lambda de marts, con su token de servicio `svc-marts`). Solo Analytics
+        toca `analytics_db`; la Lambda le envía cada ventana ya calculada (ADR-013). Si algo falla no se escribe
+        nada y la ventana anterior queda como estaba. Máximo 5000 filas por petición.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: mart
+        in: path
+        required: true
+        description: Mart que se escribe.
+        schema:
+          type: string
+          enum:
+          - demand
+          - rides
+          - reservations
+          - maintenance
+          - operations
+        example: demand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MartWriteRequest'
+            example:
+              windowFrom: '2026-10-13T15:00:00Z'
+              windowTo: '2026-10-13T16:00:00Z'
+              dataUpTo: '2026-10-13T15:59:40Z'
+              rows:
+              - bucketStart: '2026-10-13T15:00:00Z'
+                zoneId: zone-centro
+                vehicleType: SCOOTER
+                reservations: 8
+                ridesWithoutReservation: 6
+      responses:
+        '200':
+          description: Ventana escrita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MartWriteResult'
+              example:
+                mart: demand
+                windowFrom: '2026-10-13T15:00:00Z'
+                windowTo: '2026-10-13T16:00:00Z'
+                rowsWritten: 1
+                refreshedAt: '2026-10-13T16:04:12Z'
+        '400':
+          description: Mart desconocido, falta `dataUpTo`, ventana mal formada, fila fuera de la ventana o sin alinear
+            a su franja, claves duplicadas, valores negativos, tipo no válido, más de 5000 filas o una invariante
+            rota (por ejemplo `used + cancelled + expired > created`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Ventana mal formada
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    VehicleType:
+      type: string
+      enum:
+      - BIKE
+      - SCOOTER
+    VehicleTypeOrUnknown:
+      type: string
+      enum:
+      - BIKE
+      - SCOOTER
+      - UNKNOWN
+      description: '`UNKNOWN` para los eventos anteriores a que llevaran `vehicleType`.'
+    DemandWindow:
+      type: object
+      required:
+      - windowStart
+      - windowEnd
+      - zones
+      description: 'Peticiones de la ventana más reciente. La ventana la decide Analytics: `windowEnd` es el final
+        de la franja de 15 min en curso y `windowStart` es `windowEnd` menos `windowMinutes`.'
+      properties:
+        windowStart:
+          type: string
+          format: date-time
+        windowEnd:
+          type: string
+          format: date-time
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+        zones:
+          type: array
+          description: Solo combinaciones con al menos una petición. Omite las de tipo `UNKNOWN`.
+          items:
+            type: object
+            required:
+            - zoneId
+            - vehicleType
+            - reservations
+            - ridesWithoutReservation
+            - requests
+            properties:
+              zoneId:
+                type: string
+                example: zone-centro
+              vehicleType:
+                $ref: '#/components/schemas/VehicleType'
+              reservations:
+                type: integer
+                minimum: 0
+              ridesWithoutReservation:
+                type: integer
+                minimum: 0
+              requests:
+                type: integer
+                minimum: 0
+                description: '`reservations` + `ridesWithoutReservation`. Es el valor que compara la Lambda de recolocación.'
+    DemandRow:
+      type: object
+      required:
+      - bucketStart
+      - zoneId
+      - vehicleType
+      - reservations
+      - ridesWithoutReservation
+      - requests
+      properties:
+        bucketStart:
+          type: string
+          format: date-time
+        zoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        reservations:
+          type: integer
+          minimum: 0
+        ridesWithoutReservation:
+          type: integer
+          minimum: 0
+        requests:
+          type: integer
+          minimum: 0
+    DemandSeries:
+      type: object
+      required:
+      - rows
+      properties:
+        dataAsOf:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se actualizó el mart por última vez (`mart_refresh`). `null` si nunca se ha actualizado.
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Instante hasta el que la última construcción ha leído el Data Lake; avanza en cada construcción
+            aunque no haya eventos nuevos.
+        granularity:
+          type: string
+          enum:
+          - 15m
+          - hour
+          - day
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemandRow'
+    RidesRow:
+      type: object
+      required:
+      - bucketStart
+      - originZoneId
+      - destinationZoneId
+      - vehicleType
+      - rides
+      - avgDurationMinutes
+      - totalCost
+      properties:
+        bucketStart:
+          type: string
+          format: date-time
+        originZoneId:
+          type: string
+        destinationZoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        rides:
+          type: integer
+          minimum: 0
+        avgDurationMinutes:
+          type: number
+          nullable: true
+          description: Un decimal.
+        totalCost:
+          type: number
+    RidesSeries:
+      type: object
+      required:
+      - rows
+      properties:
+        dataAsOf:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se actualizó el mart por última vez (`mart_refresh`). `null` si nunca se ha actualizado.
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Instante hasta el que la última construcción ha leído el Data Lake; avanza en cada construcción
+            aunque no haya eventos nuevos.
+        granularity:
+          type: string
+          enum:
+          - hour
+          - day
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RidesRow'
+    RouteRow:
+      type: object
+      required:
+      - originZoneId
+      - destinationZoneId
+      - rides
+      properties:
+        originZoneId:
+          type: string
+        destinationZoneId:
+          type: string
+        rides:
+          type: integer
+          minimum: 0
+        avgDurationMinutes:
+          type: number
+          nullable: true
+        totalCost:
+          type: number
+    RoutesResponse:
+      type: object
+      required:
+      - groupBy
+      - rows
+      properties:
+        dataAsOf:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se actualizó el mart por última vez (`mart_refresh`). `null` si nunca se ha actualizado.
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Instante hasta el que la última construcción ha leído el Data Lake; avanza en cada construcción
+            aunque no haya eventos nuevos.
+        groupBy:
+          type: string
+          enum:
+          - route
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteRow'
+    ReservationsRow:
+      type: object
+      required:
+      - day
+      - zoneId
+      - vehicleType
+      - created
+      - used
+      - cancelled
+      - expired
+      - pending
+      - expiredRate
+      properties:
+        day:
+          type: string
+          format: date
+        zoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        created:
+          type: integer
+          minimum: 0
+        used:
+          type: integer
+          minimum: 0
+        cancelled:
+          type: integer
+          minimum: 0
+        expired:
+          type: integer
+          minimum: 0
+        pending:
+          type: integer
+          minimum: 0
+          description: '`created - used - cancelled - expired`.'
+        expiredRate:
+          type: number
+          description: '`expired / created` (0 si `created` es 0).'
+    ReservationsSeries:
+      type: object
+      required:
+      - rows
+      properties:
+        dataAsOf:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se actualizó el mart por última vez (`mart_refresh`). `null` si nunca se ha actualizado.
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Instante hasta el que la última construcción ha leído el Data Lake; avanza en cada construcción
+            aunque no haya eventos nuevos.
+        granularity:
+          type: string
+          enum:
+          - day
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationsRow'
+    MaintenanceRow:
+      type: object
+      required:
+      - day
+      - reason
+      - detected
+      - withdrawn
+      - returned
+      properties:
+        day:
+          type: string
+          format: date
+        reason:
+          type: string
+          enum:
+          - BATTERY_LOW
+          - FAULT
+          - USAGE
+          - UNKNOWN
+        detected:
+          type: integer
+          minimum: 0
+        withdrawn:
+          type: integer
+          minimum: 0
+        returned:
+          type: integer
+          minimum: 0
+        avgHoursOutOfService:
+          type: number
+          nullable: true
+          description: Horas con un decimal; `null` si ninguna reincorporación del día y motivo tiene la retirada
+            conocida.
+    MaintenanceSeries:
+      type: object
+      required:
+      - rows
+      properties:
+        dataAsOf:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se actualizó el mart por última vez (`mart_refresh`). `null` si nunca se ha actualizado.
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Instante hasta el que la última construcción ha leído el Data Lake; avanza en cada construcción
+            aunque no haya eventos nuevos.
+        granularity:
+          type: string
+          enum:
+          - day
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaintenanceRow'
+    OperationsRow:
+      type: object
+      required:
+      - day
+      - zoneId
+      - vehicleType
+      - hotspots
+      - ordersCreated
+      - ordersCompleted
+      properties:
+        day:
+          type: string
+          format: date
+        zoneId:
+          type: string
+          description: Zona destino de la orden o del hotspot.
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        hotspots:
+          type: integer
+          minimum: 0
+        ordersCreated:
+          type: integer
+          minimum: 0
+        ordersCompleted:
+          type: integer
+          minimum: 0
+        avgDelayMinutes:
+          type: number
+          nullable: true
+          description: Minutos con un decimal entre crear y completar la orden.
+    OperationsSeries:
+      type: object
+      required:
+      - rows
+      properties:
+        dataAsOf:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se actualizó el mart por última vez (`mart_refresh`). `null` si nunca se ha actualizado.
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Instante hasta el que la última construcción ha leído el Data Lake; avanza en cada construcción
+            aunque no haya eventos nuevos.
+        granularity:
+          type: string
+          enum:
+          - day
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperationsRow'
+    FleetSnapshot:
+      type: object
+      required:
+      - total
+      - byStatus
+      - byZone
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        byStatus:
+          type: object
+          properties:
+            AVAILABLE:
+              type: integer
+              minimum: 0
+            RESERVED:
+              type: integer
+              minimum: 0
+            IN_USE:
+              type: integer
+              minimum: 0
+            LOW_BATTERY:
+              type: integer
+              minimum: 0
+            WITHDRAWN:
+              type: integer
+              minimum: 0
+            CHARGING:
+              type: integer
+              minimum: 0
+            REPAIRING:
+              type: integer
+              minimum: 0
+            READY_FOR_SERVICE:
+              type: integer
+              minimum: 0
+            RETIRED:
+              type: integer
+              minimum: 0
+        byZone:
+          type: array
+          items:
+            type: object
+            required:
+            - zoneId
+            properties:
+              zoneId:
+                type: string
+              AVAILABLE:
+                type: integer
+                minimum: 0
+              RESERVED:
+                type: integer
+                minimum: 0
+              IN_USE:
+                type: integer
+                minimum: 0
+              LOW_BATTERY:
+                type: integer
+                minimum: 0
+              WITHDRAWN:
+                type: integer
+                minimum: 0
+              CHARGING:
+                type: integer
+                minimum: 0
+              REPAIRING:
+                type: integer
+                minimum: 0
+              READY_FOR_SERVICE:
+                type: integer
+                minimum: 0
+              RETIRED:
+                type: integer
+                minimum: 0
+    MaintenanceCounts:
+      type: object
+      properties:
+        OPEN:
+          type: integer
+          minimum: 0
+        WITHDRAWN:
+          type: integer
+          minimum: 0
+        IN_PROGRESS:
+          type: integer
+          minimum: 0
+        COMPLETED:
+          type: integer
+          minimum: 0
+    RelocationCounts:
+      type: object
+      properties:
+        OPEN:
+          type: integer
+          minimum: 0
+        IN_PROGRESS:
+          type: integer
+          minimum: 0
+        COMPLETED:
+          type: integer
+          minimum: 0
+        CANCELLED:
+          type: integer
+          minimum: 0
+    Overview:
+      type: object
+      required:
+      - generatedAt
+      - sources
+      description: Instantánea en vivo. Cada bloque se pide a su dueño con un timeout de 2 s; si uno no responde,
+        el bloque sale `null` y su fuente figura como `DOWN`, pero el resto se devuelve igualmente.
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        fleet:
+          allOf:
+          - $ref: '#/components/schemas/FleetSnapshot'
+          nullable: true
+        maintenanceOrders:
+          allOf:
+          - $ref: '#/components/schemas/MaintenanceCounts'
+          nullable: true
+        relocationOrders:
+          allOf:
+          - $ref: '#/components/schemas/RelocationCounts'
+          nullable: true
+        sources:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - UP
+            - DOWN
+          description: Estado de cada dueño consultado.
+          example:
+            availability: UP
+            maintenance-orders: UP
+            relocation-orders: UP
+    SystemHealth:
+      type: object
+      required:
+      - generatedAt
+      - services
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        services:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - status
+            properties:
+              name:
+                type: string
+                example: reservations
+              status:
+                type: string
+                enum:
+                - UP
+                - DOWN
+        deadLetterQueues:
+          type: array
+          nullable: true
+          description: '`null` si no se pueden leer las colas.'
+          items:
+            type: object
+            required:
+            - queue
+            - messages
+            properties:
+              queue:
+                type: string
+                example: urbanmove-history-dlq
+              messages:
+                type: integer
+                minimum: 0
+        failedEvents:
+          type: integer
+          nullable: true
+          description: Suma de los mensajes de todas las dead-letter queues.
+    MartRefresh:
+      type: object
+      required:
+      - mart
+      properties:
+        mart:
+          type: string
+          example: mart_demand
+        refreshedAt:
+          type: string
+          format: date-time
+        dataUpTo:
+          type: string
+          format: date-time
+          nullable: true
+        windowFrom:
+          type: string
+          format: date-time
+        windowTo:
+          type: string
+          format: date-time
+        rowsWritten:
+          type: integer
+          minimum: 0
+    DemandWriteRow:
+      type: object
+      required:
+      - bucketStart
+      - zoneId
+      - vehicleType
+      - reservations
+      - ridesWithoutReservation
+      properties:
+        bucketStart:
+          type: string
+          format: date-time
+          description: Alineado a franjas de 15 minutos.
+        zoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        reservations:
+          type: integer
+          minimum: 0
+        ridesWithoutReservation:
+          type: integer
+          minimum: 0
+    RidesWriteRow:
+      type: object
+      required:
+      - bucketStart
+      - originZoneId
+      - destinationZoneId
+      - vehicleType
+      - rides
+      - totalDurationMinutes
+      - totalCost
+      properties:
+        bucketStart:
+          type: string
+          format: date-time
+          description: Alineado a la hora.
+        originZoneId:
+          type: string
+        destinationZoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        rides:
+          type: integer
+          minimum: 0
+        totalDurationMinutes:
+          type: integer
+          minimum: 0
+        totalCost:
+          type: number
+          minimum: 0
+          description: Como mucho dos decimales.
+    ReservationsWriteRow:
+      type: object
+      required:
+      - day
+      - zoneId
+      - vehicleType
+      - created
+      - used
+      - cancelled
+      - expired
+      description: '`used + cancelled + expired` no puede superar `created`.'
+      properties:
+        day:
+          type: string
+          format: date
+        zoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        created:
+          type: integer
+          minimum: 0
+        used:
+          type: integer
+          minimum: 0
+        cancelled:
+          type: integer
+          minimum: 0
+        expired:
+          type: integer
+          minimum: 0
+    MaintenanceWriteRow:
+      type: object
+      required:
+      - day
+      - reason
+      - detected
+      - withdrawn
+      - returned
+      - returnedTimed
+      - outOfServiceMinutes
+      properties:
+        day:
+          type: string
+          format: date
+        reason:
+          type: string
+          enum:
+          - BATTERY_LOW
+          - FAULT
+          - USAGE
+          - UNKNOWN
+        detected:
+          type: integer
+          minimum: 0
+        withdrawn:
+          type: integer
+          minimum: 0
+        returned:
+          type: integer
+          minimum: 0
+        returnedTimed:
+          type: integer
+          minimum: 0
+          description: Reincorporaciones con la retirada conocida; no mayor que `returned`.
+        outOfServiceMinutes:
+          type: integer
+          minimum: 0
+          description: Suma de minutos fuera de servicio; 0 si `returnedTimed` es 0.
+    OperationsWriteRow:
+      type: object
+      required:
+      - day
+      - zoneId
+      - vehicleType
+      - hotspots
+      - ordersCreated
+      - ordersCompleted
+      - completedTimed
+      - delayMinutes
+      properties:
+        day:
+          type: string
+          format: date
+        zoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleTypeOrUnknown'
+        hotspots:
+          type: integer
+          minimum: 0
+        ordersCreated:
+          type: integer
+          minimum: 0
+        ordersCompleted:
+          type: integer
+          minimum: 0
+        completedTimed:
+          type: integer
+          minimum: 0
+          description: Completadas con la creación conocida; no mayor que `ordersCompleted`.
+        delayMinutes:
+          type: integer
+          minimum: 0
+          description: Suma de minutos de retraso; 0 si `completedTimed` es 0.
+    MartWriteRequest:
+      type: object
+      required:
+      - windowFrom
+      - windowTo
+      - dataUpTo
+      - rows
+      description: 'Sustituye todas las filas del mart dentro de `[windowFrom, windowTo)` por las enviadas, en una
+        sola transacción: repetir la petición deja el mismo resultado. Las ventanas de `reservations`, `maintenance`
+        y `operations` van de medianoche UTC a medianoche UTC.'
+      properties:
+        windowFrom:
+          type: string
+          format: date-time
+        windowTo:
+          type: string
+          format: date-time
+          description: Posterior a `windowFrom`.
+        dataUpTo:
+          type: string
+          format: date-time
+          description: Instante en que la Lambda empezó a leer el lago. Analytics nunca lo hace retroceder.
+        rows:
+          type: array
+          maxItems: 5000
+          description: Filas del mart indicado en la ruta; las columnas dependen del mart. Una lista vacía es válida
+            y deja la ventana sin filas.
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/DemandWriteRow'
+            - $ref: '#/components/schemas/RidesWriteRow'
+            - $ref: '#/components/schemas/ReservationsWriteRow'
+            - $ref: '#/components/schemas/MaintenanceWriteRow'
+            - $ref: '#/components/schemas/OperationsWriteRow'
+    MartWriteResult:
+      type: object
+      required:
+      - mart
+      - windowFrom
+      - windowTo
+      - rowsWritten
+      - refreshedAt
+      properties:
+        mart:
+          type: string
+          enum:
+          - demand
+          - rides
+          - reservations
+          - maintenance
+          - operations
+        windowFrom:
+          type: string
+          format: date-time
+        windowTo:
+          type: string
+          format: date-time
+        rowsWritten:
+          type: integer
+          minimum: 0
+        refreshedAt:
+          type: string
+          format: date-time
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

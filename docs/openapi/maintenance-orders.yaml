@@ -1,0 +1,695 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Maintenance Orders API
+  version: 1.0.0
+  description: 'Órdenes de mantenimiento: retirar un recurso con batería baja, avería o demasiados usos, recargarlo
+    o repararlo y devolverlo al servicio. Las crea el propio servicio al consumir `VehicleBatteryLow` y las ejecuta
+    un operario desde la app de mantenimiento. El `operatorId` sale del token, nunca del cuerpo. En `withdraw`,
+    `start` y `complete` llama primero a Availability y después guarda la orden; el estado del recurso es siempre
+    de Availability.'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Maintenance Orders
+  description: Órdenes de mantenimiento
+paths:
+  /api/v1/maintenance-orders:
+    get:
+      operationId: listMaintenanceOrders
+      tags:
+      - Maintenance Orders
+      summary: Listar órdenes de mantenimiento
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN`. Las más antiguas primero. Es la pantalla principal
+        de la app de mantenimiento: las `OPEN` son los recursos con batería baja, avería o uso anómalo pendientes
+        de retirar. No hay endpoint para crear órdenes: nacen al consumir `VehicleBatteryLow` (una sola orden activa
+        por recurso).'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: status
+        in: query
+        required: false
+        description: Filtra por estado.
+        schema:
+          $ref: '#/components/schemas/MaintenanceOrderStatus'
+        example: OPEN
+      - name: vehicleId
+        in: query
+        required: false
+        description: Filtra por recurso.
+        schema:
+          type: string
+        example: v-0042
+      responses:
+        '200':
+          description: Órdenes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaintenanceOrderSummary'
+              example:
+              - orderId: mo-310
+                vehicleId: v-0042
+                reason: BATTERY_LOW
+                batteryLevelPercent: 14
+                status: OPEN
+                detectedAt: '2026-10-13T11:00:02Z'
+                createdAt: '2026-10-13T11:00:05Z'
+        '400':
+          description: '`status` no es uno de los cuatro estados.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Estado no válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/maintenance-orders/summary:
+    get:
+      operationId: getMaintenanceOrdersSummary
+      tags:
+      - Maintenance Orders
+      summary: Resumen de órdenes por estado
+      description: 'Rol necesario: `ADMIN` (Analytics lo pide con su token de servicio para la instantánea del dashboard).
+        Solo lectura.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Recuento por estado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceSummary'
+              example:
+                OPEN: 2
+                WITHDRAWN: 1
+                IN_PROGRESS: 4
+                COMPLETED: 17
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/maintenance-orders/{orderId}:
+    get:
+      operationId: getMaintenanceOrder
+      tags:
+      - Maintenance Orders
+      summary: Consultar una orden
+      description: 'Roles necesarios: `MAINTENANCE` o `ADMIN`. Devuelve la orden con su operario, la tarea registrada
+        y las marcas de tiempo de cada paso.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: mo-310
+      responses:
+        '200':
+          description: Orden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceOrder'
+              example:
+                orderId: mo-310
+                vehicleId: v-0042
+                reason: BATTERY_LOW
+                batteryLevelPercent: 14
+                status: IN_PROGRESS
+                task: RECHARGE
+                operatorId: u-2001
+                zoneId: null
+                detectedAt: '2026-10-13T11:00:02Z'
+                createdAt: '2026-10-13T11:00:05Z'
+                withdrawnAt: '2026-10-13T12:00:00Z'
+                startedAt: '2026-10-13T12:05:00Z'
+                completedAt: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden mo-310
+                correlationId: web-1a2b3c
+  /api/v1/maintenance-orders/{orderId}/withdraw:
+    post:
+      operationId: withdrawMaintenanceVehicle
+      tags:
+      - Maintenance Orders
+      summary: Retirar el recurso
+      description: |-
+        Rol necesario: `MAINTENANCE`. Es la asignación: la orden queda a nombre del operario del token. Primero llama a Availability (`PUT /state` a `WITHDRAWN`) y después guarda la orden con un `UPDATE` condicional `OPEN → WITHDRAWN` y el evento en la misma transacción. Reintento: si la orden ya está `WITHDRAWN` por el mismo operario responde 200 sin emitir el evento otra vez.
+
+        Evento emitido: `VehicleWithdrawnForMaintenance`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: mo-310
+      responses:
+        '200':
+          description: Recurso retirado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WithdrawnMaintenanceOrder'
+              example:
+                orderId: mo-310
+                vehicleId: v-0042
+                status: WITHDRAWN
+                operatorId: u-2001
+                withdrawnAt: '2026-10-13T12:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de `MAINTENANCE`, o la orden la tiene otro operario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La orden la tiene otro operario
+                correlationId: web-1a2b3c
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden mo-310
+                correlationId: web-1a2b3c
+        '409':
+          description: La orden no está `OPEN` (ni `WITHDRAWN` del mismo operario), o Availability rechaza la transición
+            porque el recurso no está `LOW_BATTERY` (por ejemplo, sigue `IN_USE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: 'La orden ya no está OPEN: otro operario la retiró'
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability no responde. La orden sigue `OPEN` y se puede repetir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+  /api/v1/maintenance-orders/{orderId}/start:
+    post:
+      operationId: startMaintenanceTask
+      tags:
+      - Maintenance Orders
+      summary: Registrar la tarea
+      description: 'Rol necesario: `MAINTENANCE`, y solo quien retiró el recurso. Pide a Availability `CHARGING`
+        o `REPAIRING` según la tarea y pasa la orden `WITHDRAWN → IN_PROGRESS`. Reintento con la misma tarea: 200
+        sin cambios; con otra tarea: 409. No emite evento.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: mo-310
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartMaintenanceRequest'
+            example:
+              task: RECHARGE
+      responses:
+        '200':
+          description: Tarea registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedMaintenanceOrder'
+              example:
+                orderId: mo-310
+                status: IN_PROGRESS
+                task: RECHARGE
+                startedAt: '2026-10-13T12:05:00Z'
+        '400':
+          description: '`task` falta o no es `RECHARGE`, `REPAIR` ni `REVIEW`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: task debe ser RECHARGE, REPAIR o REVIEW
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de `MAINTENANCE`, o la orden la tiene otro operario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La orden la tiene otro operario
+                correlationId: web-1a2b3c
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden mo-310
+                correlationId: web-1a2b3c
+        '409':
+          description: La orden no está `WITHDRAWN` (ni `IN_PROGRESS` del mismo operario con la misma tarea), o
+            Availability rechaza la transición.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La orden no está en WITHDRAWN
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability no responde. La orden sigue `WITHDRAWN` y se puede repetir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+  /api/v1/maintenance-orders/{orderId}/complete:
+    post:
+      operationId: completeMaintenanceOrder
+      tags:
+      - Maintenance Orders
+      summary: Volver al servicio
+      description: |-
+        Rol necesario: `MAINTENANCE`, y solo quien retiró el recurso. Pide a Availability `READY_FOR_SERVICE` y después `AVAILABLE` (la segunda respuesta trae la zona), y pasa la orden `IN_PROGRESS → COMPLETED` con el evento en la misma transacción. Reintento: si la orden ya está `COMPLETED` por el mismo operario devuelve la misma `zoneId` sin llamar a Availability ni emitir el evento otra vez.
+
+        Evento emitido: `VehicleReturnedToService`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: orderId
+        in: path
+        required: true
+        description: Identificador de la orden.
+        schema:
+          type: string
+        example: mo-310
+      responses:
+        '200':
+          description: Recurso devuelto al servicio.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletedMaintenanceOrder'
+              example:
+                orderId: mo-310
+                vehicleId: v-0042
+                status: COMPLETED
+                zoneId: zone-norte
+                completedAt: '2026-10-13T15:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de `MAINTENANCE`, o la orden la tiene otro operario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La orden la tiene otro operario
+                correlationId: web-1a2b3c
+        '404':
+          description: La orden no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe la orden mo-310
+                correlationId: web-1a2b3c
+        '409':
+          description: La orden no está `IN_PROGRESS` (ni `COMPLETED` por el mismo operario), o Availability rechaza
+            la transición.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: La orden no está en IN_PROGRESS
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability no responde. La orden sigue `IN_PROGRESS` y se puede repetir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    MaintenanceOrderStatus:
+      type: string
+      enum:
+      - OPEN
+      - WITHDRAWN
+      - IN_PROGRESS
+      - COMPLETED
+      description: '`OPEN` (recurso `LOW_BATTERY`), `WITHDRAWN`, `IN_PROGRESS` (`CHARGING` o `REPAIRING`) y `COMPLETED`
+        (`AVAILABLE`, final). No hay cancelación.'
+    MaintenanceReason:
+      type: string
+      enum:
+      - BATTERY_LOW
+      - FAULT
+      - USAGE
+      description: Motivo que trae el evento `VehicleBatteryLow`.
+    MaintenanceTask:
+      type: string
+      enum:
+      - RECHARGE
+      - REPAIR
+      - REVIEW
+      description: '`RECHARGE` pide `CHARGING`; `REPAIR` y `REVIEW` piden `REPAIRING` (no existe un estado propio
+        de revisión).'
+    MaintenanceOrderSummary:
+      type: object
+      required:
+      - orderId
+      - vehicleId
+      - reason
+      - status
+      - detectedAt
+      - createdAt
+      properties:
+        orderId:
+          type: string
+          example: mo-310
+        vehicleId:
+          type: string
+          example: v-0042
+        reason:
+          $ref: '#/components/schemas/MaintenanceReason'
+        batteryLevelPercent:
+          type: integer
+          nullable: true
+          example: 14
+        status:
+          $ref: '#/components/schemas/MaintenanceOrderStatus'
+        detectedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    MaintenanceOrder:
+      type: object
+      required:
+      - orderId
+      - vehicleId
+      - reason
+      - status
+      - detectedAt
+      - createdAt
+      properties:
+        orderId:
+          type: string
+        vehicleId:
+          type: string
+        reason:
+          $ref: '#/components/schemas/MaintenanceReason'
+        batteryLevelPercent:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/MaintenanceOrderStatus'
+        task:
+          allOf:
+          - $ref: '#/components/schemas/MaintenanceTask'
+          nullable: true
+          description: '`null` mientras la orden está `OPEN` o `WITHDRAWN`.'
+        operatorId:
+          type: string
+          nullable: true
+          description: '`null` mientras la orden está `OPEN`.'
+        zoneId:
+          type: string
+          nullable: true
+          description: Zona en la que queda el recurso al completar la orden; `null` hasta entonces.
+        detectedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        withdrawnAt:
+          type: string
+          format: date-time
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    WithdrawnMaintenanceOrder:
+      type: object
+      required:
+      - orderId
+      - vehicleId
+      - status
+      - operatorId
+      - withdrawnAt
+      properties:
+        orderId:
+          type: string
+        vehicleId:
+          type: string
+        status:
+          $ref: '#/components/schemas/MaintenanceOrderStatus'
+        operatorId:
+          type: string
+        withdrawnAt:
+          type: string
+          format: date-time
+    StartMaintenanceRequest:
+      type: object
+      required:
+      - task
+      properties:
+        task:
+          $ref: '#/components/schemas/MaintenanceTask'
+    StartedMaintenanceOrder:
+      type: object
+      required:
+      - orderId
+      - status
+      - task
+      - startedAt
+      properties:
+        orderId:
+          type: string
+        status:
+          $ref: '#/components/schemas/MaintenanceOrderStatus'
+        task:
+          $ref: '#/components/schemas/MaintenanceTask'
+        startedAt:
+          type: string
+          format: date-time
+    CompletedMaintenanceOrder:
+      type: object
+      required:
+      - orderId
+      - vehicleId
+      - status
+      - zoneId
+      - completedAt
+      properties:
+        orderId:
+          type: string
+        vehicleId:
+          type: string
+        status:
+          $ref: '#/components/schemas/MaintenanceOrderStatus'
+        zoneId:
+          type: string
+        completedAt:
+          type: string
+          format: date-time
+    MaintenanceSummary:
+      type: object
+      required:
+      - OPEN
+      - WITHDRAWN
+      - IN_PROGRESS
+      - COMPLETED
+      description: Los cuatro estados vienen siempre, también con 0 órdenes.
+      properties:
+        OPEN:
+          type: integer
+          minimum: 0
+        WITHDRAWN:
+          type: integer
+          minimum: 0
+        IN_PROGRESS:
+          type: integer
+          minimum: 0
+        COMPLETED:
+          type: integer
+          minimum: 0
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

@@ -1,0 +1,442 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Identity API
+  version: 1.0.0
+  description: Autenticación, sesiones y roles (USER, MAINTENANCE, ADMIN). No gestiona datos de perfil. Las contraseñas
+    se guardan con BCrypt. Al arrancar crea un ADMIN inicial si existen `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`.
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Identity
+  description: Registro, login y roles
+paths:
+  /api/v1/identity/register:
+    post:
+      operationId: register
+      tags:
+      - Identity
+      summary: Registrar un usuario
+      description: |-
+        Crea unas credenciales con el rol `USER`. El registro público nunca permite elegir el rol.
+
+        Evento emitido: `UserRegistered`.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: usuario@gmail.com
+              password: Contraseña123
+      responses:
+        '201':
+          description: Usuario creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserCreatedResponse'
+              example:
+                id: u-1001
+                role: USER
+                message: Usuario registrado correctamente
+        '400':
+          description: Email con formato inválido o contraseña de menos de 8 caracteres.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: La contraseña debe tener entre 8 y 72 caracteres
+                correlationId: web-1a2b3c
+        '409':
+          description: Ya existe un usuario con ese email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El email ya está registrado
+                correlationId: web-1a2b3c
+  /api/v1/identity/users:
+    post:
+      operationId: createUserWithRole
+      tags:
+      - Identity
+      summary: Crear un usuario con rol
+      description: |-
+        Rol necesario: `ADMIN`. Es la única forma de obtener los roles `MAINTENANCE` y `ADMIN`.
+
+        Evento emitido: `UserRegistered`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+            example:
+              email: tecnico@urbanmove.es
+              password: Contraseña123
+              role: MAINTENANCE
+      responses:
+        '201':
+          description: Usuario creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserCreatedResponse'
+              example:
+                id: u-2001
+                role: MAINTENANCE
+                message: Usuario creado correctamente
+        '400':
+          description: Email inválido, contraseña débil o rol distinto de USER, MAINTENANCE o ADMIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El rol no es válido
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Ya existe un usuario con ese email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El email ya está registrado
+                correlationId: web-1a2b3c
+  /api/v1/identity/login:
+    post:
+      operationId: login
+      tags:
+      - Identity
+      summary: Iniciar sesión
+      description: 'Valida las credenciales y emite un JWT de una hora. No emite eventos: la baja del usuario llega
+        por el evento `UserDeactivated`.'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: usuario@gmail.com
+              password: Contraseña123
+      responses:
+        '200':
+          description: Sesión iniciada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                token: <token_jwt>
+                role: USER
+                expiresIn: 3600
+        '400':
+          description: Falta el email o la contraseña.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El email es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          description: Credenciales incorrectas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: UNAUTHORIZED
+                message: Credenciales incorrectas
+                correlationId: web-1a2b3c
+        '403':
+          description: Credenciales correctas, pero la cuenta está dada de baja.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La cuenta está dada de baja
+                correlationId: web-1a2b3c
+  /api/v1/identity/validate:
+    get:
+      operationId: validateToken
+      tags:
+      - Identity
+      summary: Validar un token
+      description: 'Uso interno, como respaldo: los demás servicios comprueban la firma del JWT en local. La ruta
+        es pública y comprueba el token a mano. Un token ya emitido sigue siendo válido en los demás servicios hasta
+        que expira, aunque el usuario se dé de baja (ADR-009).'
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: Authorization
+        in: header
+        required: true
+        description: '`Bearer <token_jwt>` del token a validar.'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Token válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateResponse'
+              example:
+                valid: true
+                userId: u-1001
+                role: USER
+        '400':
+          description: Falta la cabecera `Authorization`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: Falta la cabecera Authorization
+                correlationId: web-1a2b3c
+        '401':
+          description: Token caducado, con firma incorrecta, mal formado o de un usuario dado de baja.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateResponse'
+              example:
+                valid: false
+                error: Token expirado o inválido
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    Role:
+      type: string
+      enum:
+      - USER
+      - MAINTENANCE
+      - ADMIN
+      description: Rol del usuario.
+    RegisterRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          example: usuario@gmail.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          format: password
+          example: Contraseña123
+    CreateUserRequest:
+      type: object
+      required:
+      - email
+      - password
+      - role
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          example: usuario@gmail.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          format: password
+          example: Contraseña123
+        role:
+          $ref: '#/components/schemas/Role'
+    UserCreatedResponse:
+      type: object
+      required:
+      - id
+      - role
+      - message
+      properties:
+        id:
+          type: string
+          example: u-1001
+        role:
+          $ref: '#/components/schemas/Role'
+        message:
+          type: string
+          example: Usuario registrado correctamente
+    LoginRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          example: usuario@gmail.com
+        password:
+          type: string
+          format: password
+          example: Contraseña123
+    LoginResponse:
+      type: object
+      required:
+      - token
+      - role
+      - expiresIn
+      properties:
+        token:
+          type: string
+          description: JWT firmado por Identity.
+        role:
+          $ref: '#/components/schemas/Role'
+        expiresIn:
+          type: integer
+          format: int64
+          description: Segundos de validez.
+          example: 3600
+    ValidateResponse:
+      type: object
+      required:
+      - valid
+      properties:
+        valid:
+          type: boolean
+        userId:
+          type: string
+          nullable: true
+          example: u-1001
+        role:
+          allOf:
+          - $ref: '#/components/schemas/Role'
+          nullable: true
+        error:
+          type: string
+          nullable: true
+          example: Token expirado o inválido
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

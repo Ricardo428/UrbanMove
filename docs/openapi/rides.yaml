@@ -1,0 +1,463 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Rides API
+  version: 1.0.0
+  description: 'Uso efectivo de los recursos: inicio y fin de viaje, duración y coste preliminar. Llama a Availability,
+    Reservations y Zones con su token de servicio `svc-rides` (ADR-006).'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Rides
+  description: Viajes
+paths:
+  /api/v1/rides/start:
+    post:
+      operationId: startRide
+      tags:
+      - Rides
+      summary: Iniciar un viaje
+      description: |-
+        Rol necesario: `USER`. Inicia el uso de un recurso, desde una reserva o escaneando un vehículo disponible. Pasos: si hay `reservationId`, comprueba que es del usuario, de ese vehículo y activa (sin guardar nada si falla); guarda el viaje en `STARTING`; pide a Availability el paso a `IN_USE`; si acepta, el viaje pasa a `IN_PROGRESS` y se publica el evento en la misma transacción. Si Availability responde 409 o 404 el viaje queda `REJECTED`; si no responde, queda `STARTING` y se responde 503. Reintentar con el mismo vehículo y reserva reutiliza el viaje `STARTING` (idempotente por `rideId`).
+
+        Evento emitido: `RideStarted`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRideRequest'
+            example:
+              vehicleId: v-0042
+              reservationId: res-7731
+      responses:
+        '201':
+          description: Viaje iniciado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedRide'
+              example:
+                rideId: ride-5520
+                vehicleId: v-0042
+                originZoneId: zone-centro
+                startTime: '2026-10-13T10:30:00Z'
+                status: IN_PROGRESS
+        '400':
+          description: Falta `vehicleId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El vehicleId es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El token no es de un `USER`, o la reserva pertenece a otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: La reserva es de otro usuario
+                correlationId: web-1a2b3c
+        '404':
+          description: El vehículo o la reserva no existen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el vehículo v-0042
+                correlationId: web-1a2b3c
+        '409':
+          description: El vehículo no está disponible o está reservado por otro usuario; la reserva es de otro vehículo;
+            o la reserva ya no está activa.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El vehículo no está disponible
+                correlationId: web-1a2b3c
+        '503':
+          description: Availability o Reservations no responden a tiempo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: SERVICE_UNAVAILABLE
+                message: Availability no responde
+                correlationId: web-1a2b3c
+  /api/v1/rides/{rideId}/finish:
+    post:
+      operationId: finishRide
+      tags:
+      - Rides
+      summary: Finalizar un viaje
+      description: |-
+        Rol necesario: el propietario del viaje. Termina el trayecto y comprueba con Zones que la zona de destino permite aparcar. Si Zones no responde, el viaje se finaliza igualmente y la respuesta lleva `zoneValidated: false`. `batteryLevelPercent` (en el evento) = 100 − minutos × `BATTERY_DRAIN_PER_MINUTE` (1 por defecto), con mínimo 0, hasta que exista telemetría.
+
+        Evento emitido: `RideFinished`.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: rideId
+        in: path
+        required: true
+        description: Identificador del viaje.
+        schema:
+          type: string
+        example: ride-5520
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinishRideRequest'
+            example:
+              destinationZoneId: zone-norte
+      responses:
+        '200':
+          description: Viaje finalizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinishedRide'
+              example:
+                rideId: ride-5520
+                endTime: '2026-10-13T11:00:00Z'
+                durationMinutes: 30
+                originZoneId: zone-centro
+                destinationZoneId: zone-norte
+                zoneValidated: true
+                preliminaryCost: 4.5
+                status: COMPLETED
+        '400':
+          description: Falta `destinationZoneId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El destinationZoneId es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El viaje es de otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: El viaje es de otro usuario
+                correlationId: web-1a2b3c
+        '404':
+          description: El viaje o la zona de destino no existen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el viaje ride-5520
+                correlationId: web-1a2b3c
+        '409':
+          description: El viaje ya estaba finalizado, o no está en curso (`STARTING` o `REJECTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El viaje no está en curso
+                correlationId: web-1a2b3c
+        '422':
+          description: La zona de destino existe pero no permite aparcar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: UNPROCESSABLE_ENTITY
+                message: La zona no permite aparcar
+                correlationId: web-1a2b3c
+  /api/v1/rides/{rideId}:
+    get:
+      operationId: getRide
+      tags:
+      - Rides
+      summary: Consultar un viaje
+      description: 'Rol necesario: su propietario o un `ADMIN`.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      - name: rideId
+        in: path
+        required: true
+        description: Identificador del viaje.
+        schema:
+          type: string
+        example: ride-5520
+      responses:
+        '200':
+          description: Viaje.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+              example:
+                rideId: ride-5520
+                vehicleId: v-0042
+                userId: u-1001
+                originZoneId: zone-centro
+                startTime: '2026-10-13T10:30:00Z'
+                status: IN_PROGRESS
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El viaje es de otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: El viaje es de otro usuario
+                correlationId: web-1a2b3c
+        '404':
+          description: El viaje no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: No existe el viaje ride-5520
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    RideStatus:
+      type: string
+      enum:
+      - STARTING
+      - IN_PROGRESS
+      - COMPLETED
+      - REJECTED
+      description: '`STARTING` espera a Availability; `REJECTED` si Availability no aceptó el vehículo.'
+    StartRideRequest:
+      type: object
+      required:
+      - vehicleId
+      properties:
+        vehicleId:
+          type: string
+          maxLength: 64
+          example: v-0042
+        reservationId:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: 'Opcional: se omite si el viaje no parte de una reserva.'
+          example: res-7731
+    StartedRide:
+      type: object
+      required:
+      - rideId
+      - vehicleId
+      - originZoneId
+      - startTime
+      - status
+      properties:
+        rideId:
+          type: string
+          example: ride-5520
+        vehicleId:
+          type: string
+        originZoneId:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/RideStatus'
+    FinishRideRequest:
+      type: object
+      required:
+      - destinationZoneId
+      properties:
+        destinationZoneId:
+          type: string
+          maxLength: 64
+          example: zone-norte
+    FinishedRide:
+      type: object
+      required:
+      - rideId
+      - endTime
+      - durationMinutes
+      - originZoneId
+      - destinationZoneId
+      - zoneValidated
+      - preliminaryCost
+      - status
+      properties:
+        rideId:
+          type: string
+        endTime:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+          minimum: 1
+          description: Cuenta cada minuto empezado.
+        originZoneId:
+          type: string
+        destinationZoneId:
+          type: string
+        zoneValidated:
+          type: boolean
+          description: '`false` si Zones no respondió y el viaje se finalizó igualmente.'
+        preliminaryCost:
+          type: number
+          description: Minutos × `RIDE_COST_PER_MINUTE` (0,15 € por defecto).
+          example: 4.5
+        status:
+          $ref: '#/components/schemas/RideStatus'
+    Ride:
+      type: object
+      required:
+      - rideId
+      - vehicleId
+      - userId
+      - originZoneId
+      - startTime
+      - status
+      properties:
+        rideId:
+          type: string
+        vehicleId:
+          type: string
+        userId:
+          type: string
+        originZoneId:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/RideStatus'
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c

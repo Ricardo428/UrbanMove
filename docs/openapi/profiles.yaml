@@ -1,0 +1,345 @@
+# Generado a mano a partir de docs/apis y los controladores; ver docs/openapi/README.md.
+openapi: 3.0.3
+info:
+  title: UrbanMove — Profiles API
+  version: 1.0.0
+  description: 'Datos personales de los usuarios y baja lógica. No emite tokens ni controla sesiones. Todas las
+    rutas son `/me`: el perfil es el del usuario del token.'
+  x-source: Contrato escrito en docs/apis y comprobado contra los controladores del servicio.
+servers:
+- url: http://localhost:8080
+  description: Gateway nginx de la demo local
+tags:
+- name: Profiles
+  description: Perfil del usuario autenticado
+paths:
+  /api/v1/profiles/me:
+    put:
+      operationId: saveMyProfile
+      tags:
+      - Profiles
+      summary: Crear o actualizar mi perfil
+      description: 'Rol necesario: cualquier usuario autenticado. El `userId` sale del token, así que cada usuario
+        solo accede a su propio perfil. Responde 201 si el perfil se crea y 200 si se actualiza. No emite eventos:
+        el alta del usuario ya la anuncia Identity con `UserRegistered`.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveProfileRequest'
+            example:
+              firstName: Ana
+              lastName: García
+              phone: '+34600123456'
+              preferences:
+                newsletter: true
+                language: es
+      responses:
+        '201':
+          description: Perfil creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedProfileResponse'
+              example:
+                userId: u-1001
+                status: ACTIVE
+                updatedAt: '2026-10-13T09:10:00Z'
+        '200':
+          description: Perfil actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedProfileResponse'
+              example:
+                userId: u-1001
+                status: ACTIVE
+                updatedAt: '2026-10-13T09:10:00Z'
+        '400':
+          description: Falta `firstName` o `lastName`, o el teléfono tiene un formato inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: BAD_REQUEST
+                message: El nombre es obligatorio
+                correlationId: web-1a2b3c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El perfil está dado de baja y no admite cambios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: FORBIDDEN
+                message: El perfil está dado de baja
+                correlationId: web-1a2b3c
+    get:
+      operationId: getMyProfile
+      tags:
+      - Profiles
+      summary: Consultar mi perfil
+      description: Devuelve el perfil del usuario autenticado.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Perfil del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileView'
+              example:
+                userId: u-1001
+                firstName: Ana
+                lastName: García
+                phone: '+34600123456'
+                preferences:
+                  newsletter: true
+                  language: es
+                status: ACTIVE
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: El usuario todavía no ha creado su perfil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: El usuario todavía no tiene perfil
+                correlationId: web-1a2b3c
+    delete:
+      operationId: deactivateMyProfile
+      tags:
+      - Profiles
+      summary: Dar de baja mi perfil
+      description: |-
+        Baja lógica: marca el perfil como `INACTIVE` sin borrar los datos.
+
+        Evento emitido: `UserDeactivated`. Identity lo consume y deshabilita la cuenta: el usuario ya no puede iniciar sesión, aunque los tokens que ya tenía siguen valiendo hasta que expiran (ADR-009).
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Perfil desactivado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: Perfil desactivado correctamente. Sus datos se conservarán según la normativa.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: El usuario no tiene perfil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: NOT_FOUND
+                message: El usuario todavía no tiene perfil
+                correlationId: web-1a2b3c
+        '409':
+          description: El perfil ya estaba dado de baja.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: CONFLICT
+                message: El perfil ya está dado de baja
+                correlationId: web-1a2b3c
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por Identity (`POST /api/v1/identity/login`). Caduca a la hora.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identificador de correlación. Si no se envía, el servicio genera uno. Aparece en los logs y en
+        los eventos que provoque la petición.
+      schema:
+        type: string
+        maxLength: 100
+      example: web-1a2b3c
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      - message
+      - correlationId
+      description: Formato de error común a todos los servicios.
+      properties:
+        error:
+          type: string
+          description: Nombre del estado HTTP.
+          example: CONFLICT
+        message:
+          type: string
+          description: Explicación para quien consume la API.
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición.
+    ProfileStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - INACTIVE
+    Preferences:
+      type: object
+      properties:
+        newsletter:
+          type: boolean
+          nullable: true
+          example: true
+        language:
+          type: string
+          maxLength: 8
+          nullable: true
+          example: es
+    SaveProfileRequest:
+      type: object
+      required:
+      - firstName
+      - lastName
+      properties:
+        firstName:
+          type: string
+          maxLength: 100
+          example: Ana
+        lastName:
+          type: string
+          maxLength: 100
+          example: García
+        phone:
+          type: string
+          nullable: true
+          pattern: ^\+?[0-9]{7,15}$
+          example: '+34600123456'
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+    SavedProfileResponse:
+      type: object
+      required:
+      - userId
+      - status
+      - updatedAt
+      properties:
+        userId:
+          type: string
+          example: u-1001
+        status:
+          $ref: '#/components/schemas/ProfileStatus'
+        updatedAt:
+          type: string
+          format: date-time
+    ProfileView:
+      type: object
+      required:
+      - userId
+      - firstName
+      - lastName
+      - status
+      properties:
+        userId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+        status:
+          $ref: '#/components/schemas/ProfileStatus'
+    MessageResponse:
+      type: object
+      required:
+      - message
+      properties:
+        message:
+          type: string
+  responses:
+    BadRequest:
+      description: Petición inválida (campo que falta o con formato incorrecto).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: BAD_REQUEST
+            message: El campo no tiene un valor válido
+            correlationId: web-1a2b3c
+    Unauthorized:
+      description: Falta el token o no es válido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: UNAUTHORIZED
+            message: Token ausente o inválido
+            correlationId: web-1a2b3c
+    Forbidden:
+      description: El rol del token no permite esta operación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FORBIDDEN
+            message: No tienes permiso
+            correlationId: web-1a2b3c
+    NotFound:
+      description: El recurso no existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: No existe el recurso
+            correlationId: web-1a2b3c
+    Conflict:
+      description: La operación entra en conflicto con el estado actual.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: CONFLICT
+            message: El estado actual no lo permite
+            correlationId: web-1a2b3c
+    ServiceUnavailable:
+      description: Un servicio del que depende no responde a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio no responde
+            correlationId: web-1a2b3c
