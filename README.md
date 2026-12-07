@@ -125,7 +125,7 @@ Con el sistema levantado (paso 5), `apps/web/smoke-test.sh` comprueba las rutas 
 
 Los dos fallos simulados se ejecutan con `scripts/fallo-historial-caido.sh` y `scripts/fallo-marts-analytics-caido.sh`; cada uno para un contenedor, comprueba que el sistema aguanta y lo vuelve a arrancar. Qué demuestran y cómo explicarlos está en [docs/fallos-simulados.md](docs/fallos-simulados.md).
 
-El CI (`.github/workflows/ci.yml`) se ejecuta en cada push y pull request a main, con cinco trabajos:
+El CI (`.github/workflows/ci.yml`) se ejecuta en cada push y pull request a main, con siete trabajos:
 
 | Trabajo | Qué hace | Evidencia que deja |
 | :--- | :--- | :--- |
@@ -133,6 +133,8 @@ El CI (`.github/workflows/ci.yml`) se ejecuta en cada push y pull request a main
 | `docker` | Construye la imagen de los 11 servicios y del gateway (no se publican: no hay registro ni credenciales) y valida la configuración de nginx con `nginx -t` | Tamaño y capas de cada imagen en el resumen de la ejecución |
 | `scripts` | `bash -n` y ShellCheck sobre todos los `.sh` | Salida del trabajo |
 | `openapi` | Valida los 11 contratos de `docs/openapi` y comprueba que cada uno tiene tantas operaciones como métodos de controlador | Salida del trabajo |
+| `java-estatico` | Checkstyle (`config/checkstyle.xml`, reglas de imports, bloques vacíos, `equals`/`hashCode`, nombres y otros errores típicos) sobre todo el código Java | Salida del trabajo |
+| `asyncapi` | Valida el contrato de eventos de `docs/asyncapi` y comprueba que están los 14 eventos de `EventType` | Salida del trabajo |
 | `terraform` | `fmt -check`, `init` y `validate` | Salida del trabajo |
 
 Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | xargs shellcheck -x -S warning` y `docker build -f services/<servicio>/Dockerfile -t urbanmove-<servicio> .`.
@@ -147,7 +149,7 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 | `libs/events-contract/` | Sobre y payloads de los eventos, compartidos por servicios y Lambdas |
 | `libs/messaging/` | Outbox, publicación en SNS y consumo idempotente desde SQS para los servicios |
 | `apps/` | `web/`: gateway nginx, app de usuarios (`index.html`), app de mantenimiento (`maintenance.html`), dashboard operativo (`dashboard.html`) y scripts de datos de prueba, de humo y del flujo de usuario |
-| `scripts/` | Los dos fallos simulados de la demo (historial caído y marts con Analytics caído), `rastrear.sh` (sigue un flujo por su correlationId), `metricas.sh` (eventos enviados y consumidos, colas, flota y marts) y sus funciones comunes |
+| `scripts/` | Los dos fallos simulados de la demo (historial caído y marts con Analytics caído), `rastrear.sh` (sigue un flujo por su correlationId), `metricas.sh` (eventos enviados y consumidos, colas, flota y marts), `reprocesar-dlq.sh` (devuelve los mensajes de una DLQ a su cola) y sus funciones comunes |
 | `infra/` | Script de inicialización de PostgreSQL y terraform/ con la infraestructura de AWS (SNS, SQS, S3, Lambdas y EventBridge) |
 | `docs/` | Arquitectura, contratos de API y de eventos, estados y ADR |
 
@@ -172,6 +174,7 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 - [ADR-010: ingesta de eventos al Data Lake con una Lambda sobre SQS](docs/adr-010-ingesta-data-lake.md)
 - [Diagramas de arquitectura](docs/diagramas/README.md)
 - [Contratos OpenAPI de los 11 servicios](docs/openapi/README.md)
+- [Contrato AsyncAPI de los 14 eventos](docs/asyncapi/urbanmove-events.yaml)
 - [Prueba de carga con Locust](docs/prueba-de-carga.md)
 - [ADR-011: Lambda de detección de mantenimiento](docs/adr-011-lambda-deteccion-mantenimiento.md)
 - [ADR-012: Lambda de detección de zonas con déficit](docs/adr-012-lambda-recolocacion.md)
@@ -179,6 +182,6 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck, OpenAPI y Terraform), los contratos OpenAPI de los 11 servicios y la prueba de carga con Locust (`scripts/carga.sh`).
+Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck, Checkstyle, OpenAPI, AsyncAPI y Terraform), los contratos OpenAPI de los 11 servicios y el AsyncAPI de los 14 eventos, la prueba de carga con Locust (`scripts/carga.sh`), el reinicio automático y el healthcheck de los servicios en el Compose y el reproceso de dead-letter queues (`scripts/reprocesar-dlq.sh`).
 
 Pendiente: el informe final en PDF.

@@ -152,6 +152,54 @@ jobs:
           done
           exit $status
 
+  # Análisis estático del código Java (Checkstyle, reglas en config/checkstyle.xml) sobre libs, services y lambdas.
+  # Se ejecuta el jar oficial de la versión publicada en GitHub; el hash evita que cambie sin que nos enteremos.
+  java-estatico:
+    runs-on: ubuntu-latest
+    env:
+      CHECKSTYLE_VERSION: '10.17.0'
+      CHECKSTYLE_SHA256: '51c34d738520c1389d71998a9ab0e6dabe0d7cf262149f3e01a7294496062e42'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Descargar Checkstyle
+        run: |
+          curl -fsSL -o checkstyle.jar "https://github.com/checkstyle/checkstyle/releases/download/checkstyle-${CHECKSTYLE_VERSION}/checkstyle-${CHECKSTYLE_VERSION}-all.jar"
+          echo "${CHECKSTYLE_SHA256}  checkstyle.jar" | sha256sum -c -
+
+      - name: Checkstyle
+        run: java -jar checkstyle.jar -c config/checkstyle.xml libs services lambdas
+
+  # El contrato AsyncAPI de los eventos (docs/asyncapi) debe ser válido y cubrir los 14 eventos de libs/events-contract.
+  asyncapi:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validar el contrato
+        run: npx --yes @asyncapi/cli@6.3.1 validate docs/asyncapi/urbanmove-events.yaml --fail-severity error
+
+      # Un evento nuevo en EventType sin su mensaje en el YAML rompe el pipeline.
+      - name: Comparar eventos con libs/events-contract
+        run: |
+          status=0
+          for name in $(grep -oE '^    [A-Z_]+\("[A-Za-z]+"' libs/events-contract/src/main/java/es/ulpgc/urbanmove/events/EventType.java | cut -d'"' -f2); do
+            if grep -q "^      name: ${name}$" docs/asyncapi/urbanmove-events.yaml; then echo "OK $name"; else echo "FALTA $name"; status=1; fi
+          done
+          exit $status
+
   terraform:
     runs-on: ubuntu-latest
 

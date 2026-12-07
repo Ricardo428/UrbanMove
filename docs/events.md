@@ -1,5 +1,7 @@
 # Contratos de Eventos
 
+El contrato formal de los 14 eventos (sobre, payloads, ejemplos, qué cola procesa cada uno) está también en [asyncapi/urbanmove-events.yaml](asyncapi/urbanmove-events.yaml), en AsyncAPI 2.6. Esta página es la explicación; la fuente en código es `libs/events-contract`.
+
 ## Sobre Común (Esquema base para todos los eventos)
 Todo evento que viaje por el bus (SNS/SQS) tendrá esta estructura básica:
 *   `eventId`: UUID único del evento.

@@ -1,0 +1,969 @@
+# Generado a partir de libs/events-contract y docs/events.md. Valida con: npx @asyncapi/cli validate docs/asyncapi/urbanmove-events.yaml
+asyncapi: 2.6.0
+info:
+  title: 'UrbanMove: eventos del bus'
+  version: 1.0.0
+  description: |-
+    Contrato de los 14 eventos de UrbanMove. Complementa a docs/events.md y a libs/events-contract (la fuente en código).
+
+    Todos los eventos viajan por un único topic SNS (`urbanmove-events`). Cada consumidor tiene su cola SQS (`urbanmove-<consumidor>`) con su dead-letter queue, suscrita con entrega de mensaje en bruto: el cuerpo del mensaje es el sobre JSON, sin el sobre de SNS. Las colas reciben todos los eventos del bus (la de detección solo `RideFinished`, por un filtro sobre el atributo `eventType`) y cada consumidor procesa los tipos que se listan en su canal. Los consumidores son idempotentes (tabla `processed_events`).
+
+    Los productores no publican directamente: guardan el evento en su tabla `outbox_events` en la misma transacción que el cambio y un relay lo publica (ADR-005). Las Lambdas de detección y recolocación publican en el topic directamente.
+servers:
+  localstack:
+    url: localhost:4566
+    protocol: http
+    description: Endpoint de SNS y SQS en LocalStack (docker-compose). En AWS real, los endpoints de la región.
+defaultContentType: application/json
+channels:
+  urbanmove-events:
+    description: Topic SNS del bus. Lo publican los relays de las outbox de los servicios y las Lambdas de detección y recolocación.
+    publish:
+      operationId: publishEvent
+      summary: Publica un evento de dominio
+      message:
+        oneOf:
+        - $ref: '#/components/messages/UserRegistered'
+        - $ref: '#/components/messages/UserDeactivated'
+        - $ref: '#/components/messages/VehiclePurchased'
+        - $ref: '#/components/messages/VehicleReserved'
+        - $ref: '#/components/messages/ReservationCancelled'
+        - $ref: '#/components/messages/ReservationExpired'
+        - $ref: '#/components/messages/RideStarted'
+        - $ref: '#/components/messages/RideFinished'
+        - $ref: '#/components/messages/VehicleBatteryLow'
+        - $ref: '#/components/messages/VehicleWithdrawnForMaintenance'
+        - $ref: '#/components/messages/VehicleReturnedToService'
+        - $ref: '#/components/messages/DemandHotspotDetected'
+        - $ref: '#/components/messages/RelocationOrderCreated'
+        - $ref: '#/components/messages/RelocationOrderCompleted'
+  urbanmove-availability:
+    description: 'Availability: actualiza el estado del recurso. Cola `urbanmove-availability` con su dead-letter queue `urbanmove-availability-dlq`:
+      tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeAvailability
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/VehiclePurchased'
+        - $ref: '#/components/messages/ReservationCancelled'
+        - $ref: '#/components/messages/ReservationExpired'
+        - $ref: '#/components/messages/RideFinished'
+  urbanmove-history:
+    description: 'History: guarda el historial de reservas, viajes y órdenes. Cola `urbanmove-history` con su dead-letter queue `urbanmove-history-dlq`:
+      tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeHistory
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/VehicleReserved'
+        - $ref: '#/components/messages/ReservationCancelled'
+        - $ref: '#/components/messages/ReservationExpired'
+        - $ref: '#/components/messages/RideStarted'
+        - $ref: '#/components/messages/RideFinished'
+        - $ref: '#/components/messages/VehicleBatteryLow'
+        - $ref: '#/components/messages/VehicleWithdrawnForMaintenance'
+        - $ref: '#/components/messages/VehicleReturnedToService'
+        - $ref: '#/components/messages/RelocationOrderCreated'
+        - $ref: '#/components/messages/RelocationOrderCompleted'
+  urbanmove-identity:
+    description: 'Identity: bloquea el login de los usuarios dados de baja. Cola `urbanmove-identity` con su dead-letter queue `urbanmove-identity-dlq`:
+      tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeIdentity
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/UserDeactivated'
+  urbanmove-reservations:
+    description: 'Reservations: marca como usada la reserva del viaje que empieza. Cola `urbanmove-reservations` con su dead-letter queue `urbanmove-reservations-dlq`:
+      tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeReservations
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/RideStarted'
+  urbanmove-maintenance-orders:
+    description: 'Maintenance Orders: abre la orden de mantenimiento. Cola `urbanmove-maintenance-orders` con su dead-letter queue `urbanmove-maintenance-orders-dlq`:
+      tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeMaintenanceOrders
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/VehicleBatteryLow'
+  urbanmove-relocation-orders:
+    description: 'Relocation Orders: crea la orden de recolocación. Cola `urbanmove-relocation-orders` con su dead-letter queue `urbanmove-relocation-orders-dlq`:
+      tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeRelocationOrders
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/DemandHotspotDetected'
+  urbanmove-maintenance-detection:
+    description: 'Lambda de detección de mantenimiento. Solo recibe RideFinished (filtro de la suscripción) y su visibility timeout es de 180
+      s. Cola `urbanmove-maintenance-detection` con su dead-letter queue `urbanmove-maintenance-detection-dlq`: tras 3 intentos fallidos el mensaje
+      pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeMaintenanceDetection
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/RideFinished'
+  urbanmove-datalake-ingest:
+    description: 'Lambda de ingesta: copia todos los eventos a raw/ del Data Lake. Visibility timeout de 180 s. Cola `urbanmove-datalake-ingest`
+      con su dead-letter queue `urbanmove-datalake-ingest-dlq`: tras 3 intentos fallidos el mensaje pasa a la DLQ (se puede devolver con scripts/reprocesar-dlq.sh).'
+    subscribe:
+      operationId: consumeDatalakeIngest
+      summary: Eventos que procesa este consumidor
+      message:
+        oneOf:
+        - $ref: '#/components/messages/UserRegistered'
+        - $ref: '#/components/messages/UserDeactivated'
+        - $ref: '#/components/messages/VehiclePurchased'
+        - $ref: '#/components/messages/VehicleReserved'
+        - $ref: '#/components/messages/ReservationCancelled'
+        - $ref: '#/components/messages/ReservationExpired'
+        - $ref: '#/components/messages/RideStarted'
+        - $ref: '#/components/messages/RideFinished'
+        - $ref: '#/components/messages/VehicleBatteryLow'
+        - $ref: '#/components/messages/VehicleWithdrawnForMaintenance'
+        - $ref: '#/components/messages/VehicleReturnedToService'
+        - $ref: '#/components/messages/DemandHotspotDetected'
+        - $ref: '#/components/messages/RelocationOrderCreated'
+        - $ref: '#/components/messages/RelocationOrderCompleted'
+components:
+  messages:
+    UserRegistered:
+      name: UserRegistered
+      title: UserRegistered
+      summary: Alta de usuario.
+      description: |-
+        Alta de usuario. El perfil se completa después en Profiles.
+
+        Productor: Identity. Consumidores: Data Lake.
+      contentType: application/json
+      x-producer: Identity
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: UserRegistered
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/UserRegistered'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b01
+          timestamp: '2026-10-13T09:00:00Z'
+          source: identity-service
+          type: UserRegistered
+          version: v1
+          correlationId: c-8a41f0d2
+          payload:
+            userId: u-1001
+            role: USER
+            registeredAt: '2026-10-13T09:00:00Z'
+    UserDeactivated:
+      name: UserDeactivated
+      title: UserDeactivated
+      summary: Baja lógica del usuario.
+      description: |-
+        Baja lógica del usuario. Identity le bloquea el login.
+
+        Productor: Profiles. Consumidores: Identity, Data Lake.
+      contentType: application/json
+      x-producer: Profiles
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: UserDeactivated
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/UserDeactivated'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b0e
+          timestamp: '2026-10-13T09:30:00Z'
+          source: profiles-service
+          type: UserDeactivated
+          version: v1
+          correlationId: c-5d02b7e1
+          payload:
+            userId: u-1001
+            deactivatedAt: '2026-10-13T09:30:00Z'
+    VehiclePurchased:
+      name: VehiclePurchased
+      title: VehiclePurchased
+      summary: Incorporación de nueva bici o patinete.
+      description: |-
+        Incorporación de nueva bici o patinete.
+
+        Productor: Inventory. Consumidores: Disponibilidad, Data Lake.
+      contentType: application/json
+      x-producer: Inventory
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: VehiclePurchased
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/VehiclePurchased'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b02
+          timestamp: '2026-10-13T09:05:00Z'
+          source: inventory-service
+          type: VehiclePurchased
+          version: v1
+          correlationId: c-1b77e9a0
+          payload:
+            vehicleId: v-0042
+            vehicleType: SCOOTER
+            model: Xiaomi Pro 4
+            purchaseDate: '2026-10-13'
+            zoneId: zone-centro
+    VehicleReserved:
+      name: VehicleReserved
+      title: VehicleReserved
+      summary: Reserva creada sobre un recurso.
+      description: |-
+        Reserva creada sobre un recurso.
+
+        Productor: Reservas. Consumidores: Historial, Data Lake.
+      contentType: application/json
+      x-producer: Reservas
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: VehicleReserved
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/VehicleReserved'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b03
+          timestamp: '2026-10-13T10:15:00Z'
+          source: reservations-service
+          type: VehicleReserved
+          version: v1
+          correlationId: c-5d02aa31
+          payload:
+            reservationId: res-7731
+            vehicleId: v-0042
+            vehicleType: SCOOTER
+            userId: u-1001
+            zoneId: zone-centro
+            expiresAt: '2026-10-13T10:20:00Z'
+    ReservationCancelled:
+      name: ReservationCancelled
+      title: ReservationCancelled
+      summary: Reserva cancelada por el usuario.
+      description: |-
+        Reserva cancelada por el usuario.
+
+        Productor: Reservas. Consumidores: Disponibilidad, Historial, Data Lake.
+      contentType: application/json
+      x-producer: Reservas
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: ReservationCancelled
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/ReservationCancelled'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b04
+          timestamp: '2026-10-13T10:17:00Z'
+          source: reservations-service
+          type: ReservationCancelled
+          version: v1
+          correlationId: c-5d02aa31
+          payload:
+            reservationId: res-7731
+            vehicleId: v-0042
+            userId: u-1001
+            cancelledAt: '2026-10-13T10:17:00Z'
+    ReservationExpired:
+      name: ReservationExpired
+      title: ReservationExpired
+      summary: Reserva liberada por timeout.
+      description: |-
+        Reserva liberada por timeout.
+
+        Productor: Reservas (a petición de la Lambda Expiración). Consumidores: Disponibilidad, Historial, Data Lake.
+      contentType: application/json
+      x-producer: Reservas (a petición de la Lambda Expiración)
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: ReservationExpired
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/ReservationExpired'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b05
+          timestamp: '2026-10-13T10:20:05Z'
+          source: reservations-service
+          type: ReservationExpired
+          version: v1
+          correlationId: c-5d02aa31
+          payload:
+            reservationId: res-7731
+            vehicleId: v-0042
+            userId: u-1001
+            expiredAt: '2026-10-13T10:20:05Z'
+    RideStarted:
+      name: RideStarted
+      title: RideStarted
+      summary: Inicio de uso de un recurso.
+      description: |-
+        Inicio de uso de un recurso. Reservas marca como usada la reserva asociada.
+
+        Productor: Viajes. Consumidores: Reservas, Historial, Data Lake.
+      contentType: application/json
+      x-producer: Viajes
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: RideStarted
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/RideStarted'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b06
+          timestamp: '2026-10-13T10:30:00Z'
+          source: rides-service
+          type: RideStarted
+          version: v1
+          correlationId: c-9e3340b7
+          payload:
+            rideId: ride-5520
+            vehicleId: v-0042
+            vehicleType: SCOOTER
+            userId: u-1001
+            reservationId: res-7731
+            originZoneId: zone-centro
+            startTime: '2026-10-13T10:30:00Z'
+    RideFinished:
+      name: RideFinished
+      title: RideFinished
+      summary: Finalización del viaje.
+      description: |-
+        Finalización del viaje. La Lambda emite `VehicleBatteryLow` si la batería está por debajo del umbral (ADR-011).
+
+        Productor: Viajes. Consumidores: Disponibilidad, Historial, Lambda Detección Mantenimiento, Data Lake.
+      contentType: application/json
+      x-producer: Viajes
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: RideFinished
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/RideFinished'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b07
+          timestamp: '2026-10-13T11:00:00Z'
+          source: rides-service
+          type: RideFinished
+          version: v1
+          correlationId: c-9e3340b7
+          payload:
+            rideId: ride-5520
+            vehicleId: v-0042
+            userId: u-1001
+            originZoneId: zone-centro
+            destinationZoneId: zone-norte
+            endTime: '2026-10-13T11:00:00Z'
+            durationMinutes: 30
+            preliminaryCost: 4.5
+            batteryLevelPercent: 14
+    VehicleBatteryLow:
+      name: VehicleBatteryLow
+      title: VehicleBatteryLow
+      summary: Detección de batería baja.
+      description: |-
+        Detección de batería baja.
+
+        Productor: Lambda Detección Mantenimiento. Consumidores: Órdenes Mantenimiento, Historial, Data Lake.
+      contentType: application/json
+      x-producer: Lambda Detección Mantenimiento
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: VehicleBatteryLow
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/VehicleBatteryLow'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b08
+          timestamp: '2026-10-13T11:00:02Z'
+          source: lambda-maintenance-detection
+          type: VehicleBatteryLow
+          version: v1
+          correlationId: c-9e3340b7
+          payload:
+            vehicleId: v-0042
+            reason: BATTERY_LOW
+            batteryLevelPercent: 14
+            detectedAt: '2026-10-13T11:00:02Z'
+    VehicleWithdrawnForMaintenance:
+      name: VehicleWithdrawnForMaintenance
+      title: VehicleWithdrawnForMaintenance
+      summary: Recurso retirado de la vía pública.
+      description: |-
+        Recurso retirado de la vía pública.
+
+        Productor: Órdenes Mantenimiento. Consumidores: Historial, Data Lake.
+      contentType: application/json
+      x-producer: Órdenes Mantenimiento
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: VehicleWithdrawnForMaintenance
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/VehicleWithdrawnForMaintenance'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b09
+          timestamp: '2026-10-13T12:00:00Z'
+          source: maintenance-orders-service
+          type: VehicleWithdrawnForMaintenance
+          version: v1
+          correlationId: c-9e3340b7
+          payload:
+            vehicleId: v-0042
+            orderId: mo-310
+            reason: BATTERY_LOW
+            withdrawnAt: '2026-10-13T12:00:00Z'
+    VehicleReturnedToService:
+      name: VehicleReturnedToService
+      title: VehicleReturnedToService
+      summary: Recurso vuelve a estar disponible.
+      description: |-
+        Recurso vuelve a estar disponible.
+
+        Productor: Órdenes Mantenimiento. Consumidores: Historial, Data Lake.
+      contentType: application/json
+      x-producer: Órdenes Mantenimiento
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: VehicleReturnedToService
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/VehicleReturnedToService'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b10
+          timestamp: '2026-10-13T15:00:00Z'
+          source: maintenance-orders-service
+          type: VehicleReturnedToService
+          version: v1
+          correlationId: c-9e3340b7
+          payload:
+            vehicleId: v-0042
+            orderId: mo-310
+            zoneId: zone-norte
+            returnedAt: '2026-10-13T15:00:00Z'
+    DemandHotspotDetected:
+      name: DemandHotspotDetected
+      title: DemandHotspotDetected
+      summary: Zona con más demanda que recursos.
+      description: |-
+        Zona con más demanda que recursos.
+
+        Productor: Lambda Recolocación. Consumidores: Órdenes Recolocación, Data Lake.
+      contentType: application/json
+      x-producer: Lambda Recolocación
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: DemandHotspotDetected
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/DemandHotspotDetected'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b11
+          timestamp: '2026-10-13T16:00:00Z'
+          source: lambda-relocation
+          type: DemandHotspotDetected
+          version: v1
+          correlationId: c-2f6b7c18
+          payload:
+            zoneId: zone-centro
+            vehicleType: SCOOTER
+            availableCount: 2
+            requestsLastHour: 14
+            windowStart: '2026-10-13T15:00:00Z'
+            windowEnd: '2026-10-13T16:00:00Z'
+    RelocationOrderCreated:
+      name: RelocationOrderCreated
+      title: RelocationOrderCreated
+      summary: Orden para mover recursos entre zonas.
+      description: |-
+        Orden para mover recursos entre zonas. La App de Mantenimiento la consulta por API.
+
+        Productor: Órdenes Recolocación. Consumidores: Historial, Data Lake.
+      contentType: application/json
+      x-producer: Órdenes Recolocación
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: RelocationOrderCreated
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/RelocationOrderCreated'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b12
+          timestamp: '2026-10-13T16:00:03Z'
+          source: relocation-orders-service
+          type: RelocationOrderCreated
+          version: v1
+          correlationId: c-2f6b7c18
+          payload:
+            orderId: ro-210
+            fromZoneId: zone-norte
+            toZoneId: zone-centro
+            vehicleType: SCOOTER
+            quantity: 4
+            createdAt: '2026-10-13T16:00:03Z'
+    RelocationOrderCompleted:
+      name: RelocationOrderCompleted
+      title: RelocationOrderCompleted
+      summary: Recolocación finalizada.
+      description: |-
+        Recolocación finalizada.
+
+        Productor: Órdenes Recolocación. Consumidores: Historial, Data Lake.
+      contentType: application/json
+      x-producer: Órdenes Recolocación
+      payload:
+        type: object
+        allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        properties:
+          type:
+            const: RelocationOrderCompleted
+          version:
+            const: v1
+          payload:
+            $ref: '#/components/schemas/RelocationOrderCompleted'
+      examples:
+      - name: Ejemplo de docs/events.md
+        payload:
+          eventId: 3f1c9a52-7b0e-4c1d-9a55-0e6d2f7a1b13
+          timestamp: '2026-10-13T17:30:00Z'
+          source: relocation-orders-service
+          type: RelocationOrderCompleted
+          version: v1
+          correlationId: c-2f6b7c18
+          payload:
+            orderId: ro-210
+            vehicleIds:
+            - v-0051
+            - v-0052
+            - v-0053
+            - v-0054
+            toZoneId: zone-centro
+            completedAt: '2026-10-13T17:30:00Z'
+  schemas:
+    VehicleType:
+      type: string
+      enum:
+      - BIKE
+      - SCOOTER
+    MaintenanceReason:
+      type: string
+      enum:
+      - BATTERY_LOW
+      - FAULT
+      - USAGE
+    DemandHotspotDetected:
+      type: object
+      properties:
+        zoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        availableCount:
+          type: integer
+        requestsLastHour:
+          type: integer
+        windowStart:
+          type: string
+          format: date-time
+        windowEnd:
+          type: string
+          format: date-time
+      required:
+      - zoneId
+      - vehicleType
+      - availableCount
+      - requestsLastHour
+      - windowStart
+      - windowEnd
+    RelocationOrderCompleted:
+      type: object
+      properties:
+        orderId:
+          type: string
+        vehicleIds:
+          type: array
+          items:
+            type: string
+        toZoneId:
+          type: string
+        completedAt:
+          type: string
+          format: date-time
+      required:
+      - orderId
+      - vehicleIds
+      - toZoneId
+      - completedAt
+    RelocationOrderCreated:
+      type: object
+      properties:
+        orderId:
+          type: string
+        fromZoneId:
+          type: string
+        toZoneId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        quantity:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - orderId
+      - fromZoneId
+      - toZoneId
+      - vehicleType
+      - quantity
+      - createdAt
+    ReservationCancelled:
+      type: object
+      properties:
+        reservationId:
+          type: string
+        vehicleId:
+          type: string
+        userId:
+          type: string
+        cancelledAt:
+          type: string
+          format: date-time
+      required:
+      - reservationId
+      - vehicleId
+      - userId
+      - cancelledAt
+    ReservationExpired:
+      type: object
+      properties:
+        reservationId:
+          type: string
+        vehicleId:
+          type: string
+        userId:
+          type: string
+        expiredAt:
+          type: string
+          format: date-time
+      required:
+      - reservationId
+      - vehicleId
+      - userId
+      - expiredAt
+    RideFinished:
+      type: object
+      properties:
+        rideId:
+          type: string
+        vehicleId:
+          type: string
+        userId:
+          type: string
+        originZoneId:
+          type: string
+        destinationZoneId:
+          type: string
+        endTime:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        preliminaryCost:
+          type: number
+        batteryLevelPercent:
+          type: integer
+      required:
+      - rideId
+      - vehicleId
+      - userId
+      - originZoneId
+      - destinationZoneId
+      - endTime
+      - durationMinutes
+      - preliminaryCost
+      - batteryLevelPercent
+    RideStarted:
+      type: object
+      properties:
+        rideId:
+          type: string
+        vehicleId:
+          type: string
+        vehicleType:
+          oneOf:
+          - $ref: '#/components/schemas/VehicleType'
+          - type: 'null'
+        userId:
+          type: string
+        reservationId:
+          type:
+          - string
+          - 'null'
+        originZoneId:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+      required:
+      - rideId
+      - vehicleId
+      - userId
+      - originZoneId
+      - startTime
+    UserDeactivated:
+      type: object
+      properties:
+        userId:
+          type: string
+        deactivatedAt:
+          type: string
+          format: date-time
+      required:
+      - userId
+      - deactivatedAt
+    UserRegistered:
+      type: object
+      properties:
+        userId:
+          type: string
+        role:
+          type: string
+        registeredAt:
+          type: string
+          format: date-time
+      required:
+      - userId
+      - role
+      - registeredAt
+    VehicleBatteryLow:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+        reason:
+          $ref: '#/components/schemas/MaintenanceReason'
+        batteryLevelPercent:
+          type:
+          - integer
+          - 'null'
+        detectedAt:
+          type: string
+          format: date-time
+      required:
+      - vehicleId
+      - reason
+      - detectedAt
+    VehiclePurchased:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        model:
+          type: string
+        purchaseDate:
+          type: string
+          format: date
+        zoneId:
+          type: string
+      required:
+      - vehicleId
+      - vehicleType
+      - model
+      - purchaseDate
+      - zoneId
+    VehicleReserved:
+      type: object
+      properties:
+        reservationId:
+          type: string
+        vehicleId:
+          type: string
+        vehicleType:
+          oneOf:
+          - $ref: '#/components/schemas/VehicleType'
+          - type: 'null'
+        userId:
+          type: string
+        zoneId:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - reservationId
+      - vehicleId
+      - userId
+      - zoneId
+      - expiresAt
+    VehicleReturnedToService:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+        orderId:
+          type: string
+        zoneId:
+          type: string
+        returnedAt:
+          type: string
+          format: date-time
+      required:
+      - vehicleId
+      - orderId
+      - zoneId
+      - returnedAt
+    VehicleWithdrawnForMaintenance:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+        orderId:
+          type: string
+        reason:
+          $ref: '#/components/schemas/MaintenanceReason'
+        withdrawnAt:
+          type: string
+          format: date-time
+      required:
+      - vehicleId
+      - orderId
+      - reason
+      - withdrawnAt
+    EventEnvelope:
+      type: object
+      description: Sobre común de todos los eventos (libs/events-contract, EventEnvelope).
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        source:
+          type: string
+          description: Quién emite el evento, por ejemplo identity-service o lambda-relocation.
+        type:
+          type: string
+        version:
+          type: string
+          example: v1
+        correlationId:
+          type: string
+          description: X-Correlation-Id de la petición que originó el evento; si no hay, el productor genera uno.
+        payload:
+          type: object
+      required:
+      - eventId
+      - timestamp
+      - source
+      - type
+      - version
+      - correlationId
+      - payload
