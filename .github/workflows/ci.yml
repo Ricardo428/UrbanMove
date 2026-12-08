@@ -60,6 +60,9 @@ jobs:
 
     strategy:
       fail-fast: false
+      # Las 12 imágenes bajan las dependencias de Maven Central a la vez y desde la misma IP; con tantas descargas
+      # en paralelo Central responde 429 (Too Many Requests). Con 4 a la vez se reparte la carga.
+      max-parallel: 4
       matrix:
         include:
           - { name: analytics, context: ., file: services/analytics/Dockerfile }

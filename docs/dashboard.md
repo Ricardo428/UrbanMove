@@ -60,7 +60,7 @@ Salen todas las zonas de `GET /api/v1/zones`, también las que no tienen recurso
 
 **Por qué en la página y no en Analytics:** es una comparación de dos números que ya devuelven dos endpoints existentes. Añadir un endpoint en Analytics para restar obligaría a tocar el servicio de otro miembro del equipo cerca de la congelación, sin ganar nada (YAGNI). Si el cálculo creciera, su sitio natural sería Analytics.
 
-**Por qué no se usa la regla de la Lambda:** la Lambda de recolocación crea una orden cuando las peticiones superan un umbral **y** los disponibles bajan de otro (`REQUESTS_ABOVE` y `AVAILABLE_BELOW`, configurables en Terraform). Esa regla decide cuándo actuar; el dashboard solo informa del equilibrio. Las órdenes que sí ha creado la Lambda se ven en el panel de órdenes y en "Recolocación por día".
+**Por qué no se usa la regla de la Lambda:** la Lambda de recolocación publica `DemandHotspotDetected` (y Relocation Orders crea la orden) cuando las peticiones superan un umbral **y** los disponibles bajan de otro (`REQUESTS_ABOVE` y `AVAILABLE_BELOW`, configurables en Terraform). Esa regla decide cuándo actuar; el dashboard solo informa del equilibrio. Las órdenes que han salido de esa regla se ven en el panel de órdenes y en "Recolocación por día".
 
 ## 5. Errores y degradación
 
