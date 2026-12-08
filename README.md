@@ -161,6 +161,7 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 - [Tolerancia a fallos y fallos simulados](docs/fallos-simulados.md)
 - [Observabilidad](docs/observabilidad.md)
 - [Dashboard operativo: paneles y fuentes de cada indicador](docs/dashboard.md)
+- [Flujos obligatorios: cómo reproducir los cinco flujos de demostración](docs/flujos-obligatorios.pdf)
 - [Contratos de API](docs/apis/)
 - [ADR-001: stack tecnológico](docs/adr-001-stack.md)
 - [ADR-002: reservas atómicas](docs/adr-002-reservations.md)
