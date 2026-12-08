@@ -23,7 +23,7 @@ Este documento cubre la sección 10 del enunciado: qué permite diagnosticar un 
 
 El id sale del log del gateway, de un mensaje de error (todos los errores de la API llevan `correlationId`) o de la cabecera `X-Correlation-Id` de la respuesta. Para un flujo concreto de la demo basta con enviarlo uno propio: `curl -H "X-Correlation-Id: demo-1" ...`.
 
-Ejemplo de lectura: una reserva con `demo-1` debe mostrar la petición en el gateway, los logs de `reservations` y `availability`, un `VehicleReserved` publicado en la outbox de `reservations`, procesado por `history` y `availability` (y por la ingesta, que lo copia a `raw/`). Si falta una pieza, ahí está el fallo: sin fila en la outbox, el servicio no llegó a guardar el evento; con fila sin `published_at`, el relay no pudo publicar; publicado pero sin consumidor, el mensaje espera en su cola o en su DLQ.
+Ejemplo de lectura: una reserva con `demo-1` debe mostrar la petición en el gateway, los logs de `reservations` y `availability`, un `VehicleReserved` publicado en la outbox de `reservations`, procesado por `history` (y por la ingesta, que lo copia a `raw/`; availability no lo consume, porque ya reservó el recurso por API). Si falta una pieza, ahí está el fallo: sin fila en la outbox, el servicio no llegó a guardar el evento; con fila sin `published_at`, el relay no pudo publicar; publicado pero sin consumidor, el mensaje espera en su cola o en su DLQ.
 
 Los eventos que publican las Lambdas (`VehicleBatteryLow`, `DemandHotspotDetected`) no pasan por una outbox, porque una Lambda no tiene base de datos: se siguen por el id de la propia ejecución (`lambda-detection-...`, `lambda-relocation-...`) en los logs de la Lambda.
 
