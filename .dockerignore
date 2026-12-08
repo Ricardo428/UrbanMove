@@ -6,3 +6,6 @@
 localstack-data
 docs
 .env
+# Un cambio en la documentación no debe invalidar la caché de las imágenes (cada reconstrucción baja todas las
+# dependencias de Maven Central, que responde 429 si hay demasiadas descargas).
+**/*.md

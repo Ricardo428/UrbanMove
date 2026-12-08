@@ -27,7 +27,15 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
-        
+
+    # mvnw descarga Maven de Maven Central en cada ejecución, y Central responde 429 si recibe demasiadas
+    # descargas desde las IP de GitHub. La caché de setup-java solo guarda ~/.m2/repository, no ~/.m2/wrapper.
+    - name: Caché de Maven Wrapper
+      uses: actions/cache@v4
+      with:
+        path: ~/.m2/wrapper
+        key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
     - name: Build and Test with Maven
       run: ./mvnw verify -B
 
