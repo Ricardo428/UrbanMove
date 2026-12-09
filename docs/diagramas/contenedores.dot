@@ -96,7 +96,7 @@ digraph UrbanMove {
   gw -> reservations [lhead=cluster_svc, label="HTTP", penwidth=1.6];
   pg -> sns [ltail=cluster_svc, lhead=cluster_bus, label="relay (outbox)", penwidth=1.6];
   sqs -> l_ing; sqs -> l_det;
-  sqs -> history [constraint=false, style=dashed, color="#7c3aed"];
+  sqs -> rord [lhead=cluster_svc, constraint=false, style=dashed, color="#7c3aed", penwidth=1.4];
   l_det -> sns [constraint=false, style=dashed, label="VehicleBatteryLow", color="#ea580c", fontcolor="#ea580c"];
   l_rec -> sns [constraint=false, style=dashed, label="DemandHotspotDetected", color="#ea580c", fontcolor="#ea580c"];
   eb -> l_exp [style=dashed]; eb -> l_ref [style=dashed]; eb -> l_mar [style=dashed]; eb -> l_rec [style=dashed];
