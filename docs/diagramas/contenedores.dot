@@ -1,64 +1,106 @@
-// Vista de contenedores de UrbanMove. Se dibuja con Graphviz (dot) porque Mermaid no respeta bien el orden
-// de tantos grupos; el resto de diagramas están en Mermaid (.mmd).
-// Render: dot -Tpng -Gdpi=160 contenedores.dot -o contenedores.png
+// Vista de contenedores de UrbanMove (copia mejorada, el original está en docs/diagramas/).
+// Frente al original: data marts como caja propia, llamadas síncronas entre servicios, availability en el centro,
+// quarantine/ en el lago y leyenda. Solo indicaciones (nombres, puertos, frecuencias, eventos), sin explicaciones.
+// Render: dot -Tpng -Gdpi=130 contenedores.dot -o contenedores-mejorado.png
 digraph UrbanMove {
-  compound=true; newrank=true; rankdir=TB; nodesep=0.35; ranksep=0.7; splines=true;
+  compound=true; newrank=true; rankdir=TB; nodesep=0.4; ranksep=0.7; splines=true;
   fontname="DejaVu Sans"; labelloc=t; fontsize=18; label="UrbanMove: vista de contenedores";
   node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569"];
   edge [fontname="DejaVu Sans", fontsize=9, color="#475569", arrowsize=0.7];
 
+  // ---------- Clientes y gateway ----------
   subgraph cluster_clientes {
-    label="Clientes (nginx, puerto 8080)"; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8";
+    label="Clientes"; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8";
     a1 [label="App de usuarios\n/"]; a2 [label="App de mantenimiento\n/maintenance.html"]; a3 [label="Dashboard operativo\n/dashboard.html"];
-    gw [label="Gateway\n/api/v1/<servicio>", fillcolor="#e2e8f0"];
+    gw [label="Gateway nginx :8080\n/api/v1/<servicio>", fillcolor="#e2e8f0"];
     {rank=same; a1; a2; a3}
     a1 -> gw; a2 -> gw; a3 -> gw;
   }
 
+  // ---------- Capa operacional ----------
   subgraph cluster_svc {
-    label="Microservicios Spring Boot, Java 21: cada uno con su propia base en PostgreSQL"; style="rounded,filled"; fillcolor="#eff6ff"; color="#60a5fa";
+    label="Capa operacional: microservicios Spring Boot (Java 21)"; style="rounded,filled"; fillcolor="#eff6ff"; color="#60a5fa";
     node [fillcolor="#dbeafe", color="#2563eb"];
-    identity [label="identity\n8081"]; profiles [label="profiles\n8086"]; zones [label="zones\n8085"]; inventory [label="inventory\n8082"];
-    availability [label="availability\n8083"]; reservations [label="reservations\n8084"]; rides [label="rides\n8087"]; history [label="history\n8088"];
-    mord [label="maintenance-orders\n8092"]; rord [label="relocation-orders\n8091"]; analytics [label="analytics\n8090"];
-    pg [label="PostgreSQL\n11 bases (una por servicio)\n+ tablas outbox_events y processed_events", shape=cylinder, fillcolor="#bfdbfe"];
-    {rank=same; identity; profiles; zones; inventory; availability; reservations}
-    {rank=same; rides; history; mord; rord; analytics}
-    identity -> rides [style=invis]; profiles -> history [style=invis]; zones -> mord [style=invis]; inventory -> rord [style=invis]; availability -> analytics [style=invis];
-    rides -> pg [style=invis]; mord -> pg [style=invis];
+    identity [label="identity\n8081"]; profiles [label="profiles\n8086"]; inventory [label="inventory\n8082"];
+    zones [label="zones\n8085"]; rides [label="rides\n8087"]; reservations [label="reservations\n8084"];
+    history [label="history\n8088"]; analytics [label="analytics\n8090"];
+    availability [label="availability\n8083", fillcolor="#bfdbfe", penwidth=1.8];
+    mord [label="maintenance-orders\n8092"]; rord [label="relocation-orders\n8091"];
+    pg [label="PostgreSQL\n11 bases · outbox_events · processed_events", shape=cylinder, fillcolor="#bfdbfe"];
+
+    {rank=same; identity; profiles; inventory; zones; rides; reservations}
+    {rank=same; history; analytics; availability; mord; rord}
+    identity -> history [style=invis]; inventory -> analytics [style=invis]; zones -> availability [style=invis];
+    rides -> mord [style=invis]; reservations -> rord [style=invis];
+    history -> pg [style=invis]; availability -> pg [style=invis];
+
+    edge [color="#1d4ed8", fontcolor="#1d4ed8", penwidth=1.8];
+    reservations -> availability [label="reserve"];
+    rides -> availability [label="start"];
+    rides -> reservations [label="GET reserva", constraint=false];
+    rides -> zones [label="GET zona", constraint=false];
+    mord -> availability [label="PUT /state", constraint=false];
+    rord -> availability [label="PUT /state", constraint=false];
+    analytics -> availability [xlabel="/overview", constraint=false];
   }
 
+  // ---------- Capa de eventos ----------
   subgraph cluster_bus {
-    label="Bus de eventos"; style="rounded,filled"; fillcolor="#f5f3ff"; color="#8b5cf6";
+    label="Capa de eventos"; style="rounded,filled"; fillcolor="#f5f3ff"; color="#8b5cf6";
     node [fillcolor="#ede9fe", color="#7c3aed"];
-    sns [label="SNS\nun topic de eventos", shape=ellipse];
-    sqs [label="Una cola SQS con su DLQ por consumidor:\navailability, history, identity, reservations,\nmaintenance-orders, relocation-orders,\ndatalake-ingest, maintenance-detection", shape=cylinder];
+    sns [label="SNS\nurbanmove-events", shape=ellipse];
+    sqs [label="SQS + DLQ por consumidor\navailability · history · identity · reservations\nmaintenance-orders · relocation-orders\ndatalake-ingest · maintenance-detection", shape=cylinder];
     sns -> sqs;
   }
 
+  // ---------- Capa analítica ----------
   subgraph cluster_lam {
-    label="Lambdas, Java 21"; style="rounded,filled"; fillcolor="#fff7ed"; color="#fb923c";
+    label="Capa analítica: Lambdas (Java 21)"; style="rounded,filled"; fillcolor="#fff7ed"; color="#fb923c";
     node [fillcolor="#ffedd5", color="#ea580c"];
-    l_ing [label="Ingesta\npor cola"]; l_det [label="Detección de\nmantenimiento\npor RideFinished"]; l_exp [label="Expiración\ncada 1 min\nusa la API de\nreservations"];
-    l_ref [label="Refinado\ncada 1 min"]; l_mar [label="Marts\ncada 1 min\nPUT /marts en\nanalytics"]; l_rec [label="Recolocación\ncada 5 min\nlee analytics y\navailability"];
+    l_ing [label="Ingesta\nSQS"]; l_det [label="Detección\nSQS (RideFinished)"];
+    l_exp [label="Expiración\n1 min"]; l_ref [label="Refinado\n1 min"];
+    l_mar [label="Marts\n1 min"]; l_rec [label="Recolocación\n5 min"];
     {rank=same; l_ing; l_det; l_exp; l_ref; l_mar; l_rec}
   }
-  eb [label="EventBridge\nel reloj", shape=ellipse, fillcolor="#ffedd5", color="#ea580c"];
+  eb [label="EventBridge", shape=ellipse, fillcolor="#ffedd5", color="#ea580c"];
 
   subgraph cluster_lake {
-    label="Data Lake: bucket S3 urbanmove-datalake"; style="rounded,filled"; fillcolor="#f0fdf4"; color="#4ade80";
+    label="Data Lake: S3 urbanmove-datalake"; style="rounded,filled"; fillcolor="#f0fdf4"; color="#4ade80";
     node [fillcolor="#dcfce7", color="#16a34a", shape=folder];
-    raw [label="raw/\ncopia fiel"]; trusted [label="trusted/\nvalidado"]; curated [label="curated/\nhechos"];
+    raw [label="raw/"]; trusted [label="trusted/"]; curated [label="curated/"];
+    quarantine [label="quarantine/", fillcolor="#fee2e2", color="#dc2626"];
     {rank=same; raw; trusted; curated}
-    raw -> trusted [label="refinado"]; trusted -> curated;
+    raw -> trusted; trusted -> curated; raw -> quarantine [color="#dc2626", minlen=1];
   }
 
+  subgraph cluster_marts {
+    label="Data marts: analytics_db"; style="rounded,filled"; fillcolor="#fefce8"; color="#ca8a04";
+    marts [label="mart_demand · mart_rides · mart_reservations\nmart_maintenance · mart_operations", shape=cylinder, fillcolor="#fef9c3", color="#ca8a04"];
+  }
+  {rank=same; marts; raw}
+
+  // ---------- Leyenda ----------
+  legend [shape=plain, fillcolor="#ffffff", label=<
+    <table border="1" cellborder="0" cellspacing="4" cellpadding="2" color="#94a3b8" bgcolor="#ffffff">
+      <tr><td colspan="2"><b>Leyenda</b></td></tr>
+      <tr><td><font color="#1d4ed8"><b>━━▶</b></font></td><td align="left">API síncrona</td></tr>
+      <tr><td><font color="#475569">───▶</font></td><td align="left">HTTP / datos</td></tr>
+      <tr><td><font color="#7c3aed">- - -▶</font></td><td align="left">consumo de cola</td></tr>
+      <tr><td><font color="#ea580c">- - -▶</font></td><td align="left">evento publicado en SNS</td></tr>
+      <tr><td><font color="#475569">- - -▶</font></td><td align="left">disparo de EventBridge</td></tr>
+      <tr><td><font color="#ca8a04">───▶</font></td><td align="left">acceso a marts vía analytics</td></tr>
+    </table>>];
+  marts -> legend [style=invis];
+
+  // ---------- Conexiones entre capas ----------
   gw -> reservations [lhead=cluster_svc, label="HTTP", penwidth=1.6];
-  pg -> sns [ltail=cluster_svc, lhead=cluster_bus, label="el relay publica lo de la outbox", penwidth=1.6];
+  pg -> sns [ltail=cluster_svc, lhead=cluster_bus, label="relay (outbox)", penwidth=1.6];
   sqs -> l_ing; sqs -> l_det;
-  sqs -> history [constraint=false, style=dashed, label="cada consumidor lee su cola", color="#7c3aed", fontcolor="#7c3aed"];
+  sqs -> history [constraint=false, style=dashed, color="#7c3aed"];
   l_det -> sns [constraint=false, style=dashed, label="VehicleBatteryLow", color="#ea580c", fontcolor="#ea580c"];
   l_rec -> sns [constraint=false, style=dashed, label="DemandHotspotDetected", color="#ea580c", fontcolor="#ea580c"];
   eb -> l_exp [style=dashed]; eb -> l_ref [style=dashed]; eb -> l_mar [style=dashed]; eb -> l_rec [style=dashed];
-  l_ing -> raw; l_ref -> trusted; l_ref -> curated; curated -> l_mar [constraint=false, label="lee"];
+  l_ing -> raw; l_ref -> trusted; l_ref -> curated; curated -> l_mar [constraint=false];
+  l_mar -> marts [label="PUT /marts", color="#ca8a04", fontcolor="#a16207"];
+  marts -> l_rec [label="GET /demand", color="#ca8a04", fontcolor="#a16207", constraint=false];
 }
