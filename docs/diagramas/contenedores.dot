@@ -1,16 +1,16 @@
-// Vista de contenedores de UrbanMove (copia mejorada, el original está en docs/diagramas/).
-// Frente al original: data marts como caja propia, llamadas síncronas entre servicios, availability en el centro,
-// quarantine/ en el lago y leyenda. Solo indicaciones (nombres, puertos, frecuencias, eventos), sin explicaciones.
+// Vista de contenedores de UrbanMove (versión apaisada). Solo indicaciones (nombres, puertos, frecuencias, eventos), sin explicaciones.
 // Render: dot -Tpng -Gdpi=130 contenedores.dot -o contenedores-mejorado.png
 digraph UrbanMove {
-  compound=true; newrank=true; rankdir=TB; nodesep=0.4; ranksep=0.7; splines=true;
-  fontname="DejaVu Sans"; labelloc=t; fontsize=18; label="UrbanMove: vista de contenedores";
+  compound=true; newrank=true; rankdir=TB; nodesep=0.35; ranksep=0.55; splines=true;
+  fontname="DejaVu Sans"; labelloc=t; fontsize=18; labeljust=c;
+  // títulos de capa más pequeños y alineados a la izquierda para que no los crucen las flechas
+   label="UrbanMove: vista de contenedores";
   node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569"];
-  edge [fontname="DejaVu Sans", fontsize=9, color="#475569", arrowsize=0.7];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#475569", arrowsize=0.7];
 
   // ---------- Clientes y gateway ----------
   subgraph cluster_clientes {
-    label="Clientes"; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8";
+    label="Clientes"; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8";
     a1 [label="App de usuarios\n/"]; a2 [label="App de mantenimiento\n/maintenance.html"]; a3 [label="Dashboard operativo\n/dashboard.html"];
     gw [label="Gateway nginx :8080\n/api/v1/<servicio>", fillcolor="#e2e8f0"];
     {rank=same; a1; a2; a3}
@@ -19,7 +19,7 @@ digraph UrbanMove {
 
   // ---------- Capa operacional ----------
   subgraph cluster_svc {
-    label="Capa operacional: microservicios Spring Boot (Java 21)"; style="rounded,filled"; fillcolor="#eff6ff"; color="#60a5fa";
+    label="Capa operacional: microservicios Spring Boot (Java 21)"; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#eff6ff"; color="#60a5fa";
     node [fillcolor="#dbeafe", color="#2563eb"];
     identity [label="identity\n8081"]; profiles [label="profiles\n8086"]; inventory [label="inventory\n8082"];
     zones [label="zones\n8085"]; rides [label="rides\n8087"]; reservations [label="reservations\n8084"];
@@ -28,11 +28,11 @@ digraph UrbanMove {
     mord [label="maintenance-orders\n8092"]; rord [label="relocation-orders\n8091"];
     pg [label="PostgreSQL\n11 bases · outbox_events · processed_events", shape=cylinder, fillcolor="#bfdbfe"];
 
-    {rank=same; identity; profiles; inventory; zones; rides; reservations}
-    {rank=same; history; analytics; availability; mord; rord}
-    identity -> history [style=invis]; inventory -> analytics [style=invis]; zones -> availability [style=invis];
-    rides -> mord [style=invis]; reservations -> rord [style=invis];
-    history -> pg [style=invis]; availability -> pg [style=invis];
+    {rank=same; identity; profiles; inventory; zones; rides; reservations; analytics}
+    {rank=same; history; mord; availability; rord; pg}
+    identity -> profiles -> inventory -> zones -> rides -> reservations -> analytics [style=invis];
+    history -> mord -> availability -> rord -> pg [style=invis];
+    identity -> history [style=invis]; reservations -> availability [style=invis, weight=5];
 
     edge [color="#1d4ed8", fontcolor="#1d4ed8", penwidth=1.8];
     reservations -> availability [label="reserve"];
@@ -41,21 +41,22 @@ digraph UrbanMove {
     rides -> zones [label="GET zona", constraint=false];
     mord -> availability [label="PUT /state", constraint=false];
     rord -> availability [label="PUT /state", constraint=false];
-    analytics -> availability [xlabel="/overview", constraint=false];
+    analytics -> availability [label="/overview", constraint=false];
   }
 
   // ---------- Capa de eventos ----------
   subgraph cluster_bus {
-    label="Capa de eventos"; style="rounded,filled"; fillcolor="#f5f3ff"; color="#8b5cf6";
+    label="Capa de eventos"; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#f5f3ff"; color="#8b5cf6";
     node [fillcolor="#ede9fe", color="#7c3aed"];
     sns [label="SNS\nurbanmove-events", shape=ellipse];
     sqs [label="SQS + DLQ por consumidor\navailability · history · identity · reservations\nmaintenance-orders · relocation-orders\ndatalake-ingest · maintenance-detection", shape=cylinder];
-    sns -> sqs;
+    {rank=same; sqs; sns}
+    sqs -> sns [style=invis]; sns -> sqs [constraint=false];
   }
 
   // ---------- Capa analítica ----------
   subgraph cluster_lam {
-    label="Capa analítica: Lambdas (Java 21)"; style="rounded,filled"; fillcolor="#fff7ed"; color="#fb923c";
+    label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="0"><tr><td width="135"></td><td align="left">Capa analítica<br align="left"/>Lambdas (Java 21)<br align="left"/></td></tr></table>>; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#fff7ed"; color="#fb923c";
     node [fillcolor="#ffedd5", color="#ea580c"];
     l_ing [label="Ingesta\nSQS"]; l_det [label="Detección\nSQS (RideFinished)"];
     l_exp [label="Expiración\n1 min"]; l_ref [label="Refinado\n1 min"];
@@ -65,16 +66,16 @@ digraph UrbanMove {
   eb [label="EventBridge", shape=ellipse, fillcolor="#ffedd5", color="#ea580c"];
 
   subgraph cluster_lake {
-    label="Data Lake: S3 urbanmove-datalake"; style="rounded,filled"; fillcolor="#f0fdf4"; color="#4ade80";
+    label="Data Lake: S3 urbanmove-datalake"; labelloc=b; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#f0fdf4"; color="#4ade80";
     node [fillcolor="#dcfce7", color="#16a34a", shape=folder];
     raw [label="raw/"]; trusted [label="trusted/"]; curated [label="curated/"];
     quarantine [label="quarantine/", fillcolor="#fee2e2", color="#dc2626"];
-    {rank=same; raw; trusted; curated}
-    raw -> trusted; trusted -> curated; raw -> quarantine [color="#dc2626", minlen=1];
+    {rank=same; raw; trusted; curated; quarantine}
+    quarantine -> raw [style=invis]; raw -> trusted; trusted -> curated; raw -> quarantine [color="#dc2626", constraint=false];
   }
 
   subgraph cluster_marts {
-    label="Data marts: analytics_db"; style="rounded,filled"; fillcolor="#fefce8"; color="#ca8a04";
+    label="Data marts: analytics_db"; labelloc=b; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#fefce8"; color="#ca8a04";
     marts [label="mart_demand · mart_rides · mart_reservations\nmart_maintenance · mart_operations", shape=cylinder, fillcolor="#fef9c3", color="#ca8a04"];
   }
   {rank=same; marts; raw}
@@ -90,15 +91,15 @@ digraph UrbanMove {
       <tr><td><font color="#475569">- - -▶</font></td><td align="left">disparo de EventBridge</td></tr>
       <tr><td><font color="#ca8a04">───▶</font></td><td align="left">acceso a marts vía analytics</td></tr>
     </table>>];
-  marts -> legend [style=invis];
+  {rank=same; legend; gw}
 
   // ---------- Conexiones entre capas ----------
   gw -> reservations [lhead=cluster_svc, label="HTTP", penwidth=1.6];
   pg -> sns [ltail=cluster_svc, lhead=cluster_bus, label="relay (outbox)", penwidth=1.6];
   sqs -> l_ing; sqs -> l_det;
-  sqs -> rord [lhead=cluster_svc, constraint=false, style=dashed, color="#7c3aed", penwidth=1.4];
-  l_det -> sns [constraint=false, style=dashed, label="VehicleBatteryLow", color="#ea580c", fontcolor="#ea580c"];
-  l_rec -> sns [constraint=false, style=dashed, label="DemandHotspotDetected", color="#ea580c", fontcolor="#ea580c"];
+  sqs -> rord [constraint=false, style=dashed, color="#7c3aed", penwidth=1.4];
+  l_det -> sns [constraint=false, style=dashed, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="1" bgcolor="white"><tr><td>VehicleBatteryLow</td></tr></table>>, color="#ea580c", fontcolor="#ea580c"];
+  l_rec -> sns [constraint=false, style=dashed, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="1" bgcolor="white"><tr><td>DemandHotspotDetected</td></tr></table>>, color="#ea580c", fontcolor="#ea580c"];
   eb -> l_exp [style=dashed]; eb -> l_ref [style=dashed]; eb -> l_mar [style=dashed]; eb -> l_rec [style=dashed];
   l_ing -> raw; l_ref -> trusted; l_ref -> curated; curated -> l_mar [constraint=false];
   l_mar -> marts [label="PUT /marts", color="#ca8a04", fontcolor="#a16207"];
