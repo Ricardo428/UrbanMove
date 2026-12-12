@@ -1,14 +1,86 @@
 # Urban Move
 
+[![CI](https://github.com/Ricardo428/UrbanMove/actions/workflows/ci.yml/badge.svg)](https://github.com/Ricardo428/UrbanMove/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot 3.2](https://img.shields.io/badge/Spring%20Boot-3.2-6DB33F)
+![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC)
+![LocalStack](https://img.shields.io/badge/AWS-LocalStack%20%2F%20Academy-232F3E)
+
 Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Proyecto final de Computación en la Nube, Grado en Ingeniería Informática, ULPGC.
 
-## Arquitectura en pocas líneas
+Los usuarios reservan un vehículo y hacen viajes; el sistema detecta solo las baterías bajas y las zonas con poca oferta, genera órdenes para el personal de mantenimiento y guarda todo lo que ocurre en un Data Lake del que salen los indicadores del dashboard.
+
+<p align="center">
+  <a href="docs/capturas/11.4-dashboard-3-despues-mantenimiento.png">
+    <img src="docs/capturas/11.4-dashboard-3-despues-mantenimiento.png" alt="Dashboard operativo de UrbanMove" width="760">
+  </a>
+  <br><sub>Dashboard operativo (<code>/dashboard.html</code>): flota por estado y zona, y órdenes de mantenimiento y recolocación.</sub>
+</p>
+
+## Contenido
+
+- [Arquitectura](#arquitectura)
+- [Servicios](#servicios)
+- [Requisitos](#requisitos)
+- [Cómo ejecutar en local](#cómo-ejecutar-en-local)
+- [Compilar y probar](#compilar-y-probar)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Documentación](#documentación)
+- [Estado del proyecto](#estado-del-proyecto)
+
+## Arquitectura
 
 - **Microservicios Spring Boot** (Java 21), cada uno con su propia base de datos PostgreSQL. Se comunican por API REST con JWT y por **eventos**: cada servicio guarda el evento en su outbox y un proceso lo publica en un topic SNS; los consumidores lo reciben desde su cola SQS (con dead-letter queue) de forma idempotente.
 - **Lambdas en Java** para lo que es periódico o reactivo: expiración de reservas, detección de baterías bajas, detección de zonas con déficit, y las tres etapas del Data Lake (ingesta, refinado y data marts).
 - **Data Lake en S3** con tres capas: `raw/` (cada evento tal cual llega), `trusted/` (validado y sin duplicados) y `curated/` (hechos listos para agregar). De `curated/` salen **cinco data marts** (demanda, viajes, reservas, mantenimiento y operaciones) que guarda y consulta el servicio Analytics ([ADR-013](docs/adr-013-capas-data-lake-y-data-marts.md)).
 - **Infraestructura con Terraform**, la misma para LocalStack y para AWS Academy.
 - **Gateway nginx** que sirve la web de usuarios y reenvía `/api/v1/<servicio>` a cada microservicio.
+
+### Vista de contenedores
+
+<p align="center">
+  <a href="docs/diagramas/contenedores-mejorado.png">
+    <img src="docs/diagramas/contenedores-mejorado.png" alt="Vista de contenedores: clientes, gateway, microservicios, bus de eventos, Lambdas, Data Lake y data marts" width="620">
+  </a>
+  <br><sub>De arriba abajo: clientes y gateway, microservicios con su PostgreSQL, bus de eventos (SNS y colas SQS), Lambdas y Data Lake con sus data marts. Pulsa la imagen para verla en grande.</sub>
+</p>
+
+Hay más diagramas (contexto, componentes de Reservations y Rides y cuatro secuencias) en [docs/diagramas](docs/diagramas/README.md).
+
+### Cómo viaja un evento
+
+Un servicio nunca publica directamente: escribe el evento en su *outbox*, en la misma transacción que el cambio de estado, y un relevo lo envía después. Así no se pierde ningún evento si el bus falla, y si un consumidor falla tres veces el mensaje acaba en su DLQ ([ADR-005](docs/adr-005-outbox-consumidores.md)).
+
+```mermaid
+flowchart LR
+    S["Servicio<br/>(p. ej. Rides)"] -->|"misma transacción"| O[("Outbox<br/>PostgreSQL")]
+    O -->|"OutboxRelay"| T(["SNS<br/>urbanmove-events"])
+    T --> Q1["SQS availability"]
+    T --> Q2["SQS history"]
+    T --> Q3["SQS maintenance-orders"]
+    T --> Q4["SQS data lake"]
+    Q1 --> C1["Availability<br/>(processed_events)"]
+    Q2 --> C2["History<br/>(processed_events)"]
+    Q3 --> C3["Maintenance Orders<br/>(processed_events)"]
+    Q4 --> L["Lambda ingestion"]
+    Q1 -.->|"3 fallos"| D["DLQ propia<br/>(una por cola)"]
+```
+
+### Del evento al data mart
+
+```mermaid
+flowchart LR
+    E["Evento<br/>(cola del lago)"] --> I["Lambda<br/>ingestion"]
+    I --> R[("raw/<br/>tal cual llega")]
+    R --> F["Lambda<br/>refinement<br/>(cada minuto)"]
+    F --> TR[("trusted/<br/>validado, sin duplicados")]
+    F --> CU[("curated/<br/>hechos")]
+    CU --> M["Lambda<br/>marts<br/>(cada minuto)"]
+    M -->|"API con token de servicio"| A["Analytics<br/>5 data marts<br/>(analytics_db)"]
+    A --> D["Dashboard<br/>operativo"]
+```
+
+## Servicios
 
 | Servicio | Puerto | Qué hace | Contrato |
 | --- | --- | --- | --- |
@@ -26,6 +98,7 @@ Sistema distribuido de movilidad urbana (bicicletas y patinetes eléctricos). Pr
 | web (gateway) | 8080 | App de usuarios y proxy de `/api/v1/...` | |
 
 El gateway reenvía las rutas `/api/v1/<servicio>` de los 11 servicios (puerto 8080); los puertos propios solo hacen falta para depurar.
+
 
 ## Requisitos
 
@@ -173,6 +246,7 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 - [ADR-008: despliegue en local con Docker Compose y LocalStack](docs/adr-008-despliegue-local.md)
 - [ADR-009: baja de usuario entre Profiles e Identity](docs/adr-009-baja-de-usuario.md)
 - [ADR-010: ingesta de eventos al Data Lake con una Lambda sobre SQS](docs/adr-010-ingesta-data-lake.md)
+- [Informe final (PDF)](docs/UrbanMove_Informe_final.pdf) y [memoria del proyecto (PDF)](docs/UrbanMove_Memoria.pdf)
 - [Diagramas de arquitectura](docs/diagramas/README.md)
 - [Contratos OpenAPI de los 11 servicios](docs/openapi/README.md)
 - [Contrato AsyncAPI de los 14 eventos](docs/asyncapi/urbanmove-events.yaml)
@@ -185,4 +259,4 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 
 Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck, Checkstyle, OpenAPI, AsyncAPI y Terraform), los contratos OpenAPI de los 11 servicios y el AsyncAPI de los 14 eventos, la prueba de carga con Locust (`scripts/carga.sh`), el reinicio automático y el healthcheck de los servicios en el Compose y el reproceso de dead-letter queues (`scripts/reprocesar-dlq.sh`).
 
-Pendiente: el informe final en PDF.
+Entrega: el informe final y la memoria del proyecto están en [docs/UrbanMove_Informe_final.pdf](docs/UrbanMove_Informe_final.pdf) y [docs/UrbanMove_Memoria.pdf](docs/UrbanMove_Memoria.pdf).
