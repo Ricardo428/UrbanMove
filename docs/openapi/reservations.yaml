@@ -21,7 +21,7 @@ paths:
       - Reservations
       summary: Crear una reserva
       description: |-
-        Rol necesario: `USER`. Guarda la reserva como `PENDING`, pide a Availability que reserve el vehículo con un `UPDATE` condicional (ADR-002) y, si lo consigue, publica el evento. Si Availability no responde en 5 s, responde 503 y la reserva queda `PENDING` y caduca sola.
+        Rol necesario: `USER`. Guarda la reserva como `PENDING`, pide a Availability que reserve el vehículo con un `UPDATE` condicional (ADR-002) y, si lo consigue, publica el evento. Si Availability no responde en 3 s, responde 503 y la reserva queda `PENDING` y caduca sola.
 
         Evento emitido: `VehicleReserved`.
       security:

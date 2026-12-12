@@ -12,7 +12,7 @@ sequenceDiagram
     U->>GW: POST /api/v1/reservations {vehicleId} + X-Correlation-Id
     GW->>R: reenvía la petición con el token
     R->>DB: guarda la reserva PENDING
-    R->>A: POST /availability/{id}/reserve (timeout 5 s)
+    R->>A: POST /availability/{id}/reserve (timeout 3 s)
     alt el vehículo estaba AVAILABLE
         A-->>R: 200 (UPDATE ... WHERE status = AVAILABLE)
         R->>DB: reserva + VehicleReserved en la outbox (una transacción)
