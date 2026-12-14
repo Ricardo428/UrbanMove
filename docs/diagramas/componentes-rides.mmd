@@ -37,6 +37,7 @@ flowchart TB
     svc --> cav --> av
     cav --> sa
     cres --> sa
+    czon --> sa
     svc -- "RideStarted, RideFinished" --> outbox
     outbox --> db
     outbox --> sns
