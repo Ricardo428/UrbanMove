@@ -1,28 +1,29 @@
+---
+title: "UrbanMove: vista de contexto (C4, nivel 1)"
+config:
+  themeCSS: ".flowchartTitleText { font-size: 24px; font-weight: bold; }"
+---
+%%{init: {'theme':'base','themeVariables':{'fontFamily':'Arial','edgeLabelBackground':'#ffffff','lineColor':'#475569'},'flowchart':{'wrappingWidth':460,'curve':'basis'}}}%%
+%% C4, nivel 1: contexto. UrbanMove es una sola caja: lo de dentro se ve en el nivel 2 (contenedores.dot).
 flowchart TB
-    usuario(["Usuario final<br/>reserva y viaja"])
-    operario(["Personal de mantenimiento<br/>retira, repara y recoloca"])
-    admin(["Administración<br/>vigila el sistema"])
+    usuario(["<b>Usuario final</b><br/>[Persona]<br/>Busca, reserva y usa<br/>bicis y patinetes"])
+    operario(["<b>Personal de mantenimiento</b><br/>[Persona]<br/>Retira, repara y recoloca<br/>vehículos"])
+    admin(["<b>Administrador</b><br/>[Persona]<br/>Vigila la flota<br/>y la salud del sistema"])
 
-    subgraph um["UrbanMove (límite del sistema)"]
-        direction TB
-        webusuarios["App de usuarios<br/>/"]
-        webmant["App de mantenimiento<br/>/maintenance.html"]
-        dash["Dashboard operativo<br/>/dashboard.html"]
-        gw["Gateway nginx<br/>puerto 8080"]
-        core["11 microservicios<br/>+ 6 Lambdas<br/>+ bus de eventos<br/>+ Data Lake y data marts"]
-        webusuarios --> gw
-        webmant --> gw
-        dash --> gw
-        gw --> core
-    end
+    um["<b>UrbanMove</b><br/>[Sistema de software]<br/>Plataforma de movilidad urbana: reservas, viajes,<br/>mantenimiento, recolocación y analítica.<br/>Se usa desde tres aplicaciones web: app de usuarios,<br/>app de mantenimiento y dashboard operativo"]
 
-    reloj[/"Reloj: EventBridge<br/>(simulado con LocalStack)"/]
-    flota[/"Vehículos y su batería<br/>(simulados: la batería la calcula Rides)"/]
-    nube[/"Infraestructura cloud<br/>SNS, SQS, S3, Lambda<br/>(LocalStack en local)"/]
+    flota["<b>Vehículos y su batería</b><br/>[Sistema externo simulado]<br/>No hay bicis reales: el nivel de batería<br/>se calcula al terminar cada viaje"]
+    aws["<b>Plataforma AWS</b><br/>[Sistema externo simulado con LocalStack]<br/>Ofrece los servicios gestionados:<br/>SNS, SQS, S3, Lambda y EventBridge"]
 
-    usuario --> webusuarios
-    operario --> webmant
-    admin --> dash
-    reloj -. "dispara las Lambdas programadas" .-> core
-    flota -. "nivel de batería al terminar un viaje" .-> core
-    core --> nube
+    usuario -- "Reserva y viaja con<br/>la app de usuarios<br/>" --> um
+    operario -- "Atiende las órdenes con<br/>la app de mantenimiento<br/>" --> um
+    admin -- "Consulta el<br/>dashboard operativo<br/>" --> um
+    flota -. "Nivel de batería<br/>[simulado]" .-> um
+    um -- "Despliega en ella sus eventos, funciones<br/>y almacenamiento" --> aws
+
+    classDef persona fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef sistema fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef externo fill:#6b7280,stroke:#4b5563,color:#ffffff,stroke-dasharray:5 4
+    class usuario,operario,admin persona
+    class um sistema
+    class flota,aws externo
