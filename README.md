@@ -27,6 +27,7 @@ Los usuarios reservan un vehículo y hacen viajes; el sistema detecta solo las b
 - [Estructura del repositorio](#estructura-del-repositorio)
 - [Documentación](#documentación)
 - [Estado del proyecto](#estado-del-proyecto)
+- [Contribuidores](#contribuidores)
 
 ## Arquitectura
 
@@ -99,12 +100,12 @@ flowchart LR
 
 El gateway reenvía las rutas `/api/v1/<servicio>` de los 11 servicios (puerto 8080); los puertos propios solo hacen falta para depurar.
 
-
 ## Requisitos
 
 - Docker con Docker Compose
-- Java 21
-- Maven 3.9 o superior
+- Java 21 (Maven no hace falta: lo descarga el Maven Wrapper, ver [Compilar y probar](#compilar-y-probar))
+- Terraform, para crear el bus de eventos y el Data Lake en LocalStack
+- Bash para los scripts (en Windows, Git Bash)
 
 ## Cómo ejecutar en local
 
@@ -146,24 +147,29 @@ El gateway reenvía las rutas `/api/v1/<servicio>` de los 11 servicios (puerto 8
    curl http://localhost:8081/actuator/health   # identity; igual con 8082 a 8088 y 8090 a 8092
    ```
 
-   La web de usuarios queda en http://localhost:8080. Para tener zonas y vehículos de prueba, ejecuta `apps/web/seed.sh` (usa el ADMIN del `.env`).
+   - **Variables del `.env`:**
+     - Identity necesita `JWT_SECRET` (al menos 32 caracteres), que ya trae un valor de desarrollo en `.env.example`.
+     - Si defines `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`, identity crea ese usuario ADMIN al arrancar. Con él se dan de alta los usuarios de mantenimiento y otros administradores.
+   - **Web de usuarios y datos de prueba:**
+     - La web queda en http://localhost:8080.
+     - Para tener zonas y vehículos de prueba, ejecuta `apps/web/seed.sh` (usa el ADMIN del `.env`).
+   - **Dashboard operativo:**
+     - Está en http://localhost:8080/dashboard.html y se entra con ese mismo ADMIN.
+     - Qué muestra cada panel y de dónde sale cada dato está en [docs/dashboard.md](docs/dashboard.md).
+   - **App de mantenimiento:**
+     - Está en http://localhost:8080/maintenance.html y se entra con una cuenta `MAINTENANCE`.
+     - Solo un ADMIN puede crear esas cuentas (`POST /api/v1/identity/users`). Si defines `DEMO_MAINTENANCE_EMAIL` y `DEMO_MAINTENANCE_PASSWORD` en el `.env`, `seed.sh` crea ese operario.
+     - Desde la app se retiran, se recargan o reparan y se devuelven al servicio los recursos de las órdenes de mantenimiento, y se recogen y entregan los de las órdenes de recolocación.
+   - **Prueba rápida del flujo de identity:**
 
-   El dashboard operativo está en http://localhost:8080/dashboard.html y se entra con ese mismo ADMIN. Qué muestra cada panel y de dónde sale cada dato está en [docs/dashboard.md](docs/dashboard.md).
-
-   La app de mantenimiento está en http://localhost:8080/maintenance.html y se entra con una cuenta `MAINTENANCE`. Solo un ADMIN puede crearlas (`POST /api/v1/identity/users`): si defines `DEMO_MAINTENANCE_EMAIL` y `DEMO_MAINTENANCE_PASSWORD` en el `.env`, `seed.sh` crea ese operario. Desde la app se retiran, se recargan o reparan y se devuelven al servicio los recursos de las órdenes de mantenimiento, y se recogen y entregan los de las órdenes de recolocación.
-
-   Identity necesita `JWT_SECRET` (al menos 32 caracteres) en el `.env`, que ya trae un valor de desarrollo en `.env.example`. Si defines también `BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`, identity crea ese usuario ADMIN al arrancar, y con él se dan de alta los usuarios de mantenimiento y otros administradores.
-
-   Prueba rápida del flujo de identity:
-
-   ```bash
-   curl -X POST http://localhost:8081/api/v1/identity/register \
-     -H 'Content-Type: application/json' \
-     -d '{"email":"usuario@example.com","password":"Contrasena123"}'
-   curl -X POST http://localhost:8081/api/v1/identity/login \
-     -H 'Content-Type: application/json' \
-     -d '{"email":"usuario@example.com","password":"Contrasena123"}'
-   ```
+     ```bash
+     curl -X POST http://localhost:8081/api/v1/identity/register \
+       -H 'Content-Type: application/json' \
+       -d '{"email":"usuario@example.com","password":"Contrasena123"}'
+     curl -X POST http://localhost:8081/api/v1/identity/login \
+       -H 'Content-Type: application/json' \
+       -d '{"email":"usuario@example.com","password":"Contrasena123"}'
+     ```
 
 6. Opcional: despliega las Lambdas. Ninguna se crea por defecto: cada una necesita su jar (`./mvnw package -pl lambdas/<módulo> -am -DskipTests`) y su variable de Terraform. Las que firman un token de servicio necesitan además `jwt_secret` (el mismo `JWT_SECRET` del `.env`, por variable de entorno, nunca en un fichero).
 
@@ -228,14 +234,31 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 
 ## Documentación
 
-- [Contratos de eventos](docs/events.md)
+### Entrega
+
+- [Informe final (PDF)](docs/UrbanMove_Informe_final.pdf)
+- [Memoria del proyecto (PDF)](docs/UrbanMove_Memoria.pdf)
+- [Flujos obligatorios: cómo reproducir los cinco flujos de demostración (PDF)](docs/flujos-obligatorios.pdf)
+
+### Guías
+
+- [Diagramas de arquitectura](docs/diagramas/README.md)
 - [Máquina de estados del recurso](docs/states.md)
 - [Propiedad de los datos](docs/data-ownership.md)
 - [Tolerancia a fallos y fallos simulados](docs/fallos-simulados.md)
 - [Observabilidad](docs/observabilidad.md)
 - [Dashboard operativo: paneles y fuentes de cada indicador](docs/dashboard.md)
-- [Flujos obligatorios: cómo reproducir los cinco flujos de demostración](docs/flujos-obligatorios.pdf)
+- [Prueba de carga con Locust](docs/prueba-de-carga.md)
+
+### Contratos
+
 - [Contratos de API](docs/apis/)
+- [Contratos OpenAPI de los 11 servicios](docs/openapi/README.md)
+- [Contratos de eventos](docs/events.md)
+- [Contrato AsyncAPI de los 14 eventos](docs/asyncapi/urbanmove-events.yaml)
+
+### Decisiones de arquitectura (ADR)
+
 - [ADR-001: stack tecnológico](docs/adr-001-stack.md)
 - [ADR-002: reservas atómicas](docs/adr-002-reservations.md)
 - [ADR-003: Terraform para la infraestructura](docs/adr-003-terraform.md)
@@ -246,17 +269,27 @@ Para repetir en local lo que hacen `scripts` y `docker`: `git ls-files '*.sh' | 
 - [ADR-008: despliegue en local con Docker Compose y LocalStack](docs/adr-008-despliegue-local.md)
 - [ADR-009: baja de usuario entre Profiles e Identity](docs/adr-009-baja-de-usuario.md)
 - [ADR-010: ingesta de eventos al Data Lake con una Lambda sobre SQS](docs/adr-010-ingesta-data-lake.md)
-- [Informe final (PDF)](docs/UrbanMove_Informe_final.pdf) y [memoria del proyecto (PDF)](docs/UrbanMove_Memoria.pdf)
-- [Diagramas de arquitectura](docs/diagramas/README.md)
-- [Contratos OpenAPI de los 11 servicios](docs/openapi/README.md)
-- [Contrato AsyncAPI de los 14 eventos](docs/asyncapi/urbanmove-events.yaml)
-- [Prueba de carga con Locust](docs/prueba-de-carga.md)
 - [ADR-011: Lambda de detección de mantenimiento](docs/adr-011-lambda-deteccion-mantenimiento.md)
 - [ADR-012: Lambda de detección de zonas con déficit](docs/adr-012-lambda-recolocacion.md)
 - [ADR-013: capas del Data Lake y data marts](docs/adr-013-capas-data-lake-y-data-marts.md)
 
 ## Estado del proyecto
 
-Hecho: los 11 servicios, las 6 Lambdas, el Data Lake con sus tres capas, los cinco data marts con sus consultas en Analytics, `/overview` y `/system-health`, el gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento, el dashboard operativo, dos fallos simulados con su script y el CI (pruebas, imágenes Docker, ShellCheck, Checkstyle, OpenAPI, AsyncAPI y Terraform), los contratos OpenAPI de los 11 servicios y el AsyncAPI de los 14 eventos, la prueba de carga con Locust (`scripts/carga.sh`), el reinicio automático y el healthcheck de los servicios en el Compose y el reproceso de dead-letter queues (`scripts/reprocesar-dlq.sh`).
+Hecho:
 
-Entrega: el informe final y la memoria del proyecto están en [docs/UrbanMove_Informe_final.pdf](docs/UrbanMove_Informe_final.pdf) y [docs/UrbanMove_Memoria.pdf](docs/UrbanMove_Memoria.pdf).
+- Los 11 servicios y las 6 Lambdas.
+- El Data Lake con sus tres capas y los cinco data marts con sus consultas en Analytics, más `/overview` y `/system-health`.
+- El gateway con las rutas de todos los servicios, la app de usuarios, la app de mantenimiento y el dashboard operativo.
+- Los contratos OpenAPI de los 11 servicios y el AsyncAPI de los 14 eventos.
+- El CI: pruebas, imágenes Docker, ShellCheck, Checkstyle, OpenAPI, AsyncAPI y Terraform.
+- Tolerancia a fallos: dos fallos simulados con su script, reinicio automático y healthcheck de los servicios en el Compose, y reproceso de dead-letter queues (`scripts/reprocesar-dlq.sh`).
+- La prueba de carga con Locust (`scripts/carga.sh`).
+
+El informe final y la memoria están en [Documentación](#entrega).
+
+## Contribuidores
+
+| Nombre | GitHub |
+| :--- | :--- |
+| Ricardo García Rodríguez | [Ricardo428](https://github.com/Ricardo428) |
+| Juan Daniel López Melainine | [0nick3r](https://github.com/0nick3r) |
