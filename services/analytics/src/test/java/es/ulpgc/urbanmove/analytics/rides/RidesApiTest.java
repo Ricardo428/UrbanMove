@@ -45,8 +45,6 @@ class RidesApiTest extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM mart_refresh");
     }
 
-    // ---- Quién puede ----
-
     @Test
     void theEndpointNeedsAnAdminToken() {
         assertThat(rest.getForEntity(BASE + "/rides", Map.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -55,8 +53,6 @@ class RidesApiTest extends AbstractIntegrationTest {
             assertThat(put(emptyWindow(), role).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         }
     }
-
-    // ---- Escritura ----
 
     @Test
     void writingAWindowReplacesWhatWasInsideAndKeepsWhatWasOutside() {
@@ -126,8 +122,6 @@ class RidesApiTest extends AbstractIntegrationTest {
         assertThat(status.get(0)).containsEntry("mart", "mart_rides").containsEntry("rowsWritten", 1);
     }
 
-    // ---- Consulta por franja ----
-
     @Test
     void withoutAnyBuildTheListIsEmptyAndTheDataIsMarkedAsNeverBuilt() {
         ResponseEntity<Map> response = get("/rides" + QUERY, Role.ADMIN);
@@ -187,8 +181,6 @@ class RidesApiTest extends AbstractIntegrationTest {
         assertThat(rows("/rides?from=2026-10-13T09:00:01Z&to=2026-10-13T10:00:01Z")).hasSize(1);
     }
 
-    // ---- Rutas ----
-
     @Test
     void groupByRouteSortsTheOriginDestinationPairsByNumberOfRides() {
         put(window(FROM, TO, row("2026-10-13T09:00:00Z", "centro", "norte", "BIKE", 2, 40, "4.00"),
@@ -222,8 +214,6 @@ class RidesApiTest extends AbstractIntegrationTest {
         assertThat(rows("/rides" + QUERY + "&groupBy=route&vehicleType=BIKE")).hasSize(2);
     }
 
-    // ---- Parámetros inválidos ----
-
     @Test
     void invalidParametersAreA400() {
         for (String bad : List.of("?from=ayer", "?from=2026-10-14T00:00:00Z&to=2026-10-13T00:00:00Z",
@@ -235,8 +225,6 @@ class RidesApiTest extends AbstractIntegrationTest {
             assertThat(response.getBody()).as(bad).containsKey("message");
         }
     }
-
-    // ---- ayudas ----
 
     private List<Map> rows(String path) {
         ResponseEntity<Map> response = get(path, Role.ADMIN);

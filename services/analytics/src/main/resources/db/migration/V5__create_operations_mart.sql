@@ -1,7 +1,6 @@
 -- Data mart de operaciones (docs/apis/api-analytics.md, sección 6): por día, zona y tipo de recurso, zonas con demanda
 -- no atendida detectadas, órdenes de recolocación creadas y completadas, y los minutos que tardaron las completadas
 -- cuya creación se conoce. El retraso medio se calcula al consultar (completed_delay_minutes / completed_timed).
--- Lo escribe la Lambda de data marts por ventanas de días enteros UTC (PUT /api/v1/analytics/marts/operations).
 CREATE TABLE mart_operations (
     day                     DATE         NOT NULL,
     zone_id                 VARCHAR(64)  NOT NULL,

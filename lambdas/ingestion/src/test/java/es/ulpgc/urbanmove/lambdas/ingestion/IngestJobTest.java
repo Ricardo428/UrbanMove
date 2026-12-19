@@ -41,7 +41,6 @@ class IngestJobTest {
         assertThat(result.failedIds()).isEmpty();
         assertThat(objects).containsOnlyKeys(
                 "raw/event_date=2026-11-14/event_type=UserDeactivated/source=profiles-service/" + id + ".json");
-        // Raw es una copia fiel: el cuerpo se guarda tal como llegó, sin volver a serializarlo.
         assertThat(objects.values()).containsExactly(body);
     }
 

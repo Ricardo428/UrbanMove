@@ -30,7 +30,6 @@ final class ReservationsMart implements Mart {
     public MartPayload build(LakeReader lake, Instant now, int lookbackDays) {
         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
         LocalDate firstDay = today.minusDays(lookbackDays - 1L);
-        // Las ventanas de este mart son días enteros UTC: el de hoy entra completo y se va completando.
         Instant windowFrom = firstDay.atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant windowTo = today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
 
@@ -70,7 +69,6 @@ final class ReservationsMart implements Mart {
             row.put("expired", cell.getValue()[3]);
             rows.add(new MartPayload.Row(cell.getKey().day().atStartOfDay().toInstant(ZoneOffset.UTC), row));
         }
-        // Un día con zonas y tipos de sobra no llega a 5000 filas; si pasara, MartPayload recorta lo más antiguo.
         return MartPayload.of(windowFrom, windowTo, rows, ignored, DemandMart.MAX_ROWS);
     }
 

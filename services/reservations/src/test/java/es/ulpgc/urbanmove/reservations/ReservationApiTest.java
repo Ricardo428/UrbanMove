@@ -38,8 +38,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
     @Autowired
     private EventHandler<RideStarted> rideStarted;
 
-    // --- crear ---
-
     @Test
     void createReservesTheVehicleAndPublishesVehicleReserved() {
         String user = newUser();
@@ -106,8 +104,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    // --- consultar ---
-
     @Test
     void onlyTheOwnerOrAnAdminCanSeeAReservation() {
         String owner = newUser();
@@ -124,8 +120,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
         assertThat(get("res-999999", owner, Role.USER).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(get("cualquier-cosa", owner, Role.USER).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
-
-    // --- confirmar ---
 
     @Test
     void confirmingGivesFifteenMinutesFromTheConfirmation() {
@@ -163,8 +157,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    // --- cancelar ---
-
     @Test
     void cancellingPublishesReservationCancelledOnce() {
         String owner = newUser();
@@ -179,8 +171,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.CONFLICT);
         assertThat(eventTypes(reservationId)).containsExactly("VehicleReserved", "ReservationCancelled");
     }
-
-    // --- expirar ---
 
     @Test
     void anOverdueReservationExpiresOnceEvenIfTheLambdaRepeatsTheCall() {
@@ -251,8 +241,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
-    // --- RideStarted ---
-
     @Test
     void rideStartedMarksTheReservationAsUsedSoItNoLongerExpires() {
         String owner = newUser();
@@ -267,8 +255,6 @@ class ReservationApiTest extends AbstractIntegrationTest {
         assertThat(action(reservationId, "expire", "svc", Role.ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
     }
-
-    // --- utilidades ---
 
     private static String newUser() {
         return "u-" + UUID.randomUUID();

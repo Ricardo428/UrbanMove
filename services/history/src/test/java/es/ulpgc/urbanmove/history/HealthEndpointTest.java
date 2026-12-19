@@ -27,7 +27,6 @@ class HealthEndpointTest extends AbstractIntegrationTest {
 
     @Test
     void flywayCreatesTheHistoryTableAndTheMessagingTables() {
-        // V1 del servicio y R__urbanmove_messaging de libs/messaging (processed_events para los duplicados).
         assertThat(jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'", String.class))
                 .contains("history_entries", "processed_events");

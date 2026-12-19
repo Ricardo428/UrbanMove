@@ -17,7 +17,7 @@ public enum VehicleStatus {
     RETIRED;
 
     /**
-     * Transiciones que se piden con PUT /state (mantenimiento, recolocación y detección de batería baja).
+     * Transiciones que se piden con PUT /state (las órdenes de mantenimiento y de recolocación).
      * Reservar, iniciar viaje y las liberaciones por evento tienen su propio camino y no están aquí.
      */
     private static final Map<VehicleStatus, Set<VehicleStatus>> MANUAL_TRANSITIONS = Map.of(

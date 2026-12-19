@@ -50,7 +50,6 @@ class ConcurrencyTest extends AbstractOrderApiTest {
         assertThat(statuses(responses)).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.FORBIDDEN);
         String winner = (String) detail(order).get("operatorId");
         String loserVehicle = winner.equals("m-1") ? forM2 : forM1;
-        // El perdedor no llegó a tocar su bici.
         verify(availability, never()).get(loserVehicle);
         assertThat(detail(order)).containsEntry("vehicleIds", List.of(winner.equals("m-1") ? forM1 : forM2));
     }
@@ -109,8 +108,6 @@ class ConcurrencyTest extends AbstractOrderApiTest {
         assertThat(responses).allSatisfy(r -> assertThat(r.getBody()).containsEntry("status", "COMPLETED"));
         assertThat(completedEvents(order)).hasSize(1);
     }
-
-    // ---- Ayudas ----
 
     /** Lanza las dos peticiones en dos hilos y espera a las dos (como mucho 15 s). */
     @SafeVarargs

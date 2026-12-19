@@ -44,8 +44,6 @@ class RideApiTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    // --- iniciar sin reserva ---
-
     @Test
     void startingWithoutReservationPutsTheRideInProgressAndPublishesRideStarted() {
         String user = newUser();
@@ -69,8 +67,6 @@ class RideApiTest extends AbstractIntegrationTest {
                 .containsEntry("vehicle_type", "SCOOTER")
                 .containsEntry("reservation_id", null));
     }
-
-    // --- iniciar con reserva ---
 
     @Test
     void startingWithTheUsersActiveReservationPublishesRideStartedWithTheReservation() {
@@ -138,8 +134,6 @@ class RideApiTest extends AbstractIntegrationTest {
         assertThat(statusesOfVehicle(vehicle)).isEmpty();
     }
 
-    // --- respuestas de availability ---
-
     @Test
     void aVehicleThatIsNotAvailableLeavesTheRideRejectedAndPublishesNothing() {
         String vehicle = "v-" + UUID.randomUUID();
@@ -173,8 +167,6 @@ class RideApiTest extends AbstractIntegrationTest {
         assertThat(statusesOfVehicle(vehicle)).containsExactly("STARTING");
         assertThat(outboxEventsOfVehicle(vehicle)).isEmpty();
     }
-
-    // --- reintento tras un 503 ---
 
     @Test
     void retryingAfterAvailabilityFailedReusesTheSameRideAndRideId() {
@@ -221,8 +213,6 @@ class RideApiTest extends AbstractIntegrationTest {
         assertThat(post(BASE + "/start", "u-mant", Role.MAINTENANCE, Map.of("vehicleId", vehicle)).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
-
-    // --- finalizar ---
 
     @Test
     void finishingCompletesTheRideWithCostAndBatteryAndPublishesRideFinished() {
@@ -331,8 +321,6 @@ class RideApiTest extends AbstractIntegrationTest {
         assertThat(finish("ride-999999", user, "zone-norte").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
-    // --- consultar ---
-
     @Test
     void onlyTheOwnerOrAnAdminCanSeeARide() {
         String owner = newUser();
@@ -354,8 +342,6 @@ class RideApiTest extends AbstractIntegrationTest {
         assertThat(get("ride-999999", newUser(), Role.USER).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(get("no-es-un-viaje", newUser(), Role.USER).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
-
-    // --- ayudas ---
 
     private static String newUser() {
         return "u-" + UUID.randomUUID();

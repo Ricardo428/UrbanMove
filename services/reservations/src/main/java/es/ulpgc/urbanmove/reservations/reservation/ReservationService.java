@@ -56,14 +56,12 @@ public class ReservationService {
 
     public Reservation create(String vehicleId, AuthenticatedUser user) {
         Instant now = clock.instant();
-        // 1. Se guarda antes de llamar a availability: si la llamada se queda a medias, la reserva existe y caduca.
         long id = reservations.insertPending(vehicleId, user.userId(), now, now.plus(pendingTtl));
         String reservationId = Reservation.publicIdOf(id);
 
-        // 2. Fuera de cualquier transacción, para no tener una conexión abierta mientras se espera.
+        // Fuera de cualquier transacción, para no tener una conexión abierta mientras se espera.
         ReserveOutcome outcome = availability.reserve(vehicleId, reservationId);
 
-        // 3. Se guarda el resultado.
         return switch (outcome) {
             case ReserveOutcome.Reserved reserved -> transaction.execute(status -> {
                 reservations.setZone(id, reserved.zoneId());

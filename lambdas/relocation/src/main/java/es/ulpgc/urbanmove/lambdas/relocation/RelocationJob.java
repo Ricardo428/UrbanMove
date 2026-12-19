@@ -70,8 +70,6 @@ public final class RelocationJob {
 
     /** Lanza UpstreamException o StaleDemandException si no se puede decidir; en ese caso no publica nada. */
     public Result run(Consumer<String> log) {
-        // Un identificador por ejecución: se ve en los logs de la Lambda, de analytics, de availability y en el
-        // evento, así que relocation-orders y la orden que cree heredan el mismo.
         String correlationId = SOURCE + "-" + UUID.randomUUID();
 
         Demand current = demand.currentDemand(correlationId);
@@ -80,7 +78,6 @@ public final class RelocationJob {
         log.accept("[" + correlationId + "] zonas con demanda: " + current.zones().size()
                 + ", hotspots: " + hotspots.size());
 
-        // Si falla uno, se sigue con los demás: cada hotspot es independiente.
         int published = 0;
         List<String> failed = new ArrayList<>();
         for (Hotspot hotspot : hotspots) {

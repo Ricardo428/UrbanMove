@@ -201,7 +201,6 @@ class HistoryEventHandlersTest extends AbstractIntegrationTest {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT * FROM history_entries WHERE event_id = ? ORDER BY vehicle_id", event.eventId());
         assertThat(rows).extracting(r -> r.get("vehicle_id")).containsExactly("v-11a", "v-11b", "v-11c");
-        // Cada entrada conserva la lista completa: se ve con qué otros vehículos se movió.
         assertThat(rows).allSatisfy(r -> assertThat(r.get("details").toString())
                 .contains("ro-11", "v-11a", "v-11b", "v-11c"));
     }

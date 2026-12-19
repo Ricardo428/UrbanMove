@@ -17,10 +17,8 @@ management:
 
 urbanmove:
   security:
-    # La clave de firma llega por variable de entorno (mínimo 32 caracteres). No se escribe aquí.
     jwt-secret: ${URBANMOVE_JWT_SECRET:}
     jwt-expiration-seconds: 3600
-  # Bus de eventos (libs/messaging): publica RideStarted y RideFinished. No consume ningún evento.
   messaging:
     topic-arn: ${URBANMOVE_EVENTS_TOPIC_ARN:}
     endpoint: ${AWS_ENDPOINT_URL:}
@@ -40,5 +38,4 @@ urbanmove:
       timeout: 3s
     tariff:
       cost-per-minute: ${RIDE_COST_PER_MINUTE:0.15}
-      # Batería simulada (docs/events.md): 100 - minutos x consumo. Para la demo se puede subir a 50.
       battery-drain-per-minute: ${BATTERY_DRAIN_PER_MINUTE:1}

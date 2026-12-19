@@ -18,7 +18,6 @@ public class DetectionHandler implements RequestHandler<SQSEvent, SQSBatchRespon
 
     static final int DEFAULT_LOW_BATTERY_THRESHOLD = 20;
 
-    // Se crea una vez por contenedor y se reutiliza entre invocaciones: abrir el cliente de SNS es lo más lento.
     private static DetectionJob shared;
 
     private final DetectionJob job;

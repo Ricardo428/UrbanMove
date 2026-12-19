@@ -58,23 +58,19 @@ public class RideService {
 
     /** reservationId es null si el usuario inicia el viaje sin reserva. */
     public Ride start(String vehicleId, String reservationId, AuthenticatedUser user) {
-        // 1. Comprobaciones sin efectos: si fallan, no se guarda nada.
         if (reservationId != null) {
             requireUsableReservation(reservationId, vehicleId, user);
         }
 
-        // 2. Se guarda antes de llamar a availability: si la llamada se queda a medias, queda rastro del viaje.
-        //    Si es un reintento tras un 503, se reutiliza el viaje STARTING para repetir el mismo rideId.
         Ride pending = startingRideToRetry(vehicleId, reservationId, user)
                 .orElseGet(() -> get(rides.insertStarting(vehicleId, user.userId(), reservationId, clock.instant())));
         long id = pending.id();
         String rideId = pending.publicId();
         Instant startTime = pending.startTime();
 
-        // 3. Fuera de cualquier transacción, para no tener una conexión abierta mientras se espera.
+        // Fuera de cualquier transacción, para no tener una conexión abierta mientras se espera.
         StartOutcome outcome = availability.start(vehicleId, rideId, reservationId);
 
-        // 4. Se guarda el resultado.
         return switch (outcome) {
             case StartOutcome.Started started -> transaction.execute(status -> {
                 rides.markInProgress(id, started.zoneId());
@@ -102,21 +98,19 @@ public class RideService {
      * para no dejar al usuario con el viaje abierto ni el vehículo bloqueado (degradación funcional).
      */
     public Ride finish(String rideId, String destinationZoneId, AuthenticatedUser user) {
-        // 1. Comprobaciones sobre el viaje.
         Ride ride = get(rideId);
         requireOwner(ride, user);
         requireInProgress(ride);
 
-        // 2. Fuera de cualquier transacción: la zona de destino.
+        // Fuera de cualquier transacción, para no tener una conexión abierta mientras se espera a zones.
         boolean zoneValidated = validateDestination(destinationZoneId);
 
-        // 3. El contador se para ahora.
         Instant endTime = clock.instant();
         int durationMinutes = tariff.durationMinutes(ride.startTime(), endTime);
         BigDecimal cost = tariff.preliminaryCost(durationMinutes);
         int battery = tariff.batteryLevelPercent(durationMinutes);
 
-        // 4. Estado y evento en la misma transacción. Si otra finalización ganó a la vez, no cambia ninguna fila.
+        // Si otra finalización ganó a la vez, el UPDATE no cambia ninguna fila.
         return transaction.execute(status -> {
             if (!rides.complete(ride.id(), destinationZoneId, endTime, durationMinutes, zoneValidated, cost,
                     battery)) {

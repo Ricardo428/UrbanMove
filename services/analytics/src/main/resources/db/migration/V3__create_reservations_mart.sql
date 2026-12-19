@@ -1,6 +1,6 @@
 -- Data mart de reservas (docs/apis/api-analytics.md, sección 4): reservas por día de creación, zona y tipo de recurso, y
 -- cómo terminaron. Las pendientes (created - used - cancelled - expired) y la tasa de caducidad se derivan al
--- consultar. Lo escribe la Lambda de data marts por ventanas de días enteros UTC (PUT /api/v1/analytics/marts/reservations).
+-- consultar.
 CREATE TABLE mart_reservations (
     day          DATE        NOT NULL,
     zone_id      VARCHAR(64) NOT NULL,

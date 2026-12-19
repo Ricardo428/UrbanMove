@@ -4,7 +4,10 @@ import es.ulpgc.urbanmove.events.EventPayload;
 import es.ulpgc.urbanmove.events.VehicleType;
 import java.time.Instant;
 
-/** Zona con más demanda que recursos disponibles en la ventana indicada. */
+/**
+ * Zona y tipo de recurso con más peticiones que un umbral y menos disponibles que otro, en la ventana indicada.
+ * Lo publica la Lambda de recolocación.
+ */
 public record DemandHotspotDetected(
         String zoneId,
         VehicleType vehicleType,

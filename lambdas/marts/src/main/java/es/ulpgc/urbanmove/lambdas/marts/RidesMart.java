@@ -33,7 +33,6 @@ final class RidesMart implements Mart {
     public MartPayload build(LakeReader lake, Instant now, int lookbackDays) {
         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
         Instant windowFrom = today.minusDays(lookbackDays - 1L).atStartOfDay().toInstant(ZoneOffset.UTC);
-        // La hora en curso entra entera: se sustituye en cada ejecución, así que se va completando.
         Instant windowTo = hourStart(now).plus(Duration.ofHours(1));
 
         Map<Key, Totals> totals = new TreeMap<>();

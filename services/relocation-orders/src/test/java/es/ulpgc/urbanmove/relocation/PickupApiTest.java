@@ -25,8 +25,6 @@ import org.springframework.http.ResponseEntity;
 @SuppressWarnings({"rawtypes", "unchecked"})
 class PickupApiTest extends AbstractOrderApiTest {
 
-    // ---- Caso normal y resultado parcial ----
-
     @Test
     void anOperatorWithdrawsTheVehiclesAndTheOrderIsInProgressWithHim() {
         Order order = newOrder();
@@ -66,8 +64,6 @@ class PickupApiTest extends AbstractOrderApiTest {
         verify(availability, never()).changeState(eq(reserved), anyString(), any(), anyString());
         assertThat(detail(order)).containsEntry("vehicleIds", List.of(free));
     }
-
-    // ---- Quién puede recoger ----
 
     @Test
     void anotherOperatorIsForbiddenAndDoesNotTouchAnyVehicle() {
@@ -115,8 +111,6 @@ class PickupApiTest extends AbstractOrderApiTest {
         assertThat(detail(order)).containsEntry("status", "OPEN");
     }
 
-    // ---- Comprobaciones del GET ----
-
     @Test
     void aVehicleOfAnotherZoneOrTypeIsRejectedAndTheOrderGoesBackToOpen() {
         Order order = newOrder();
@@ -145,8 +139,6 @@ class PickupApiTest extends AbstractOrderApiTest {
         assertThat((String) response.getBody().get("message")).contains("WITHDRAWN");
         verify(availability, never()).changeState(anyString(), anyString(), any(), anyString());
     }
-
-    // ---- La tabla relocation_order_vehicles ----
 
     @Test
     void aVehicleClaimedByAnotherActiveOrderIsRejectedWithoutCallingThePut() {
@@ -183,8 +175,6 @@ class PickupApiTest extends AbstractOrderApiTest {
         putAnswers(new StateOutcome.Changed(order.from()));
         assertThat(pickup(other, "m-2", vehicle).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
-
-    // ---- Availability sin respuesta y reintento ----
 
     @Test
     void withoutAnswerToThePutTheClaimIsKeptAndTheOrderStaysInProgress() {
@@ -251,8 +241,6 @@ class PickupApiTest extends AbstractOrderApiTest {
         assertThat(detail(order)).containsEntry("status", "IN_PROGRESS")
                 .containsEntry("vehicleIds", List.of(v1, v2, v3, v4));
     }
-
-    // ---- Ayudas ----
 
     private static String rejection(ResponseEntity<Map> response, String vehicleId) {
         return ((List<Map>) response.getBody().get("rejected")).stream()

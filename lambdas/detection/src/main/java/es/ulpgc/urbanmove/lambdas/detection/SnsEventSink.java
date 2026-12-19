@@ -36,7 +36,6 @@ final class SnsEventSink implements DetectionJob.EventSink {
 
     @Override
     public void publish(String type, String json) {
-        // El atributo eventType es el que usan los filter_policy de las suscripciones (lo pone también el relay).
         sns.publish(request -> request
                 .topicArn(topicArn)
                 .message(json)

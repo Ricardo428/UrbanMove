@@ -38,8 +38,6 @@ class IdentityApiTest extends AbstractIntegrationTest {
     @Autowired
     private JwtTokenService tokens;
 
-    // --- registro ---
-
     @Test
     void registerCreatesAUserWithRoleUser() {
         ResponseEntity<Map> response = register(uniqueEmail(), PASSWORD);
@@ -110,8 +108,6 @@ class IdentityApiTest extends AbstractIntegrationTest {
         assertThat(register(uniqueEmail(), "corta").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
-    // --- login ---
-
     @Test
     void loginReturnsAValidToken() {
         String email = uniqueEmail();
@@ -141,8 +137,6 @@ class IdentityApiTest extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
-    // --- validate ---
-
     @Test
     void validateAcceptsAGoodTokenAndRejectsTheRest() {
         String email = uniqueEmail();
@@ -161,8 +155,6 @@ class IdentityApiTest extends AbstractIntegrationTest {
         ResponseEntity<Map> missing = get("/validate", null);
         assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
-
-    // --- baja de usuario (UserDeactivated, ADR-009) ---
 
     @Test
     void aDeactivationEventBlocksLoginAndValidateButKeepsTheUser() {
@@ -228,8 +220,6 @@ class IdentityApiTest extends AbstractIntegrationTest {
         assertThat(get("/validate", serviceToken).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    // --- alta de usuarios con rol ---
-
     @Test
     void creatingUsersWithoutTokenIsUnauthorized() {
         ResponseEntity<Map> response = createUser(null, uniqueEmail(), "MAINTENANCE");
@@ -291,8 +281,6 @@ class IdentityApiTest extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody().get("error")).isEqualTo("NOT_FOUND");
     }
-
-    // --- ayudas ---
 
     private ResponseEntity<Map> register(String email, String password) {
         return rest.postForEntity(BASE + "/register", Map.of("email", email, "password", password), Map.class);

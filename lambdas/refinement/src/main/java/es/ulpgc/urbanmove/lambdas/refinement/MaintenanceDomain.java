@@ -55,7 +55,6 @@ final class MaintenanceDomain implements CuratedDomain {
 
     @Override
     public List<Fact> build(TrustedView view) {
-        // Dos eventos distintos de la misma orden (un reenvío con otro eventId) cuentan como uno: el primero.
         Map<String, VehicleWithdrawnForMaintenance> withdrawals = new LinkedHashMap<>();
         for (EventEnvelope event : view.events(EventType.VEHICLE_WITHDRAWN_FOR_MAINTENANCE)) {
             VehicleWithdrawnForMaintenance withdrawn = event.payloadAs(VehicleWithdrawnForMaintenance.class);

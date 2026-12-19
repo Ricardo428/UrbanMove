@@ -26,8 +26,6 @@ import org.springframework.http.ResponseEntity;
 @SuppressWarnings({"rawtypes", "unchecked"})
 class CompleteApiTest extends AbstractOrderApiTest {
 
-    // ---- Caso normal ----
-
     @Test
     void theOperatorLeavesTheVehiclesInTheDestinationAndTheEventIsPublished() {
         Order order = newOrder();
@@ -43,7 +41,6 @@ class CompleteApiTest extends AbstractOrderApiTest {
                 .containsEntry("vehicleIds", List.of(v1, v2))
                 .containsEntry("toZoneId", order.to());
         assertThat(response.getBody().get("completedAt")).isNotNull();
-        // WITHDRAWN → READY_FOR_SERVICE en la zona destino → AVAILABLE.
         verify(availability).changeState(eq(v1), eq("READY_FOR_SERVICE"), eq(order.to()), anyString());
         verify(availability).changeState(eq(v1), eq("AVAILABLE"), isNull(), anyString());
         assertThat(completedEvents(order)).containsExactly(
@@ -63,8 +60,6 @@ class CompleteApiTest extends AbstractOrderApiTest {
 
         assertThat(pickup(next, "m-2", vehicle).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
-
-    // ---- Quién puede completar ----
 
     @Test
     void anotherOperatorIsForbiddenAndNoVehicleIsTouched() {
@@ -101,8 +96,6 @@ class CompleteApiTest extends AbstractOrderApiTest {
         assertThat((String) response.getBody().get("message")).contains("no tiene recursos");
         assertThat(completedEvents(order)).isEmpty();
     }
-
-    // ---- Reintentos (decisiones C y D) ----
 
     @Test
     void repeatingAfterCompletedReturnsTheOrderWithoutCallingAvailabilityNorAnotherEvent() {
@@ -145,8 +138,6 @@ class CompleteApiTest extends AbstractOrderApiTest {
         assertThat(completedEvents(order)).hasSize(1);
     }
 
-    // ---- Availability falla a mitad ----
-
     @Test
     void ifAvailabilityStopsAnsweringMidwayTheOrderStaysInProgressAndTheRetryFinishesIt() {
         Order order = newOrder();
@@ -184,8 +175,6 @@ class CompleteApiTest extends AbstractOrderApiTest {
         assertThat(detail(order)).containsEntry("status", "IN_PROGRESS");
         assertThat(completedEvents(order)).isEmpty();
     }
-
-    // ---- Ayudas ----
 
     /**
      * Recoge la orden por la API y deja el doble como estaría después: los recursos WITHDRAWN en la zona origen y

@@ -170,8 +170,6 @@ class RelocationJobTest {
                 .hasMessageContaining("TOPIC_ARN");
     }
 
-    // --- utilidades ---
-
     private RelocationJob job(Demand demand, EventBus bus) {
         return new RelocationJob(correlationId -> demand, available, new HotspotRule(10, 3), bus, clock,
                 Duration.ofMinutes(30));

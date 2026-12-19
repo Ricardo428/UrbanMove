@@ -69,7 +69,6 @@ public final class DetectionJob {
             try {
                 EventEnvelope ride = EventJson.read(message.body());
                 if (!EventType.RIDE_FINISHED.wireName().equals(ride.type())) {
-                    // La suscripción filtra por tipo; esto solo protege de un filtro mal puesto.
                     skipped++;
                     log.accept("Mensaje " + message.id() + " ignorado: es un " + ride.type());
                     continue;

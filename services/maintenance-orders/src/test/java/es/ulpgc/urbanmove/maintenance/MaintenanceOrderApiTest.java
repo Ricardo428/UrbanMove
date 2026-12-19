@@ -58,8 +58,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
-    // ---- Cómo nace una orden ----
-
     @Test
     void aDetectionOpensAnOrderWithTheDataOfTheEvent() {
         String vehicle = newId("v");
@@ -99,16 +97,12 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
         String orderId = openAndComplete(vehicle, "operario-1");
         String completedAt = (String) getOrder(orderId, Role.ADMIN).getBody().get("completedAt");
 
-        // Llega tarde un VehicleBatteryLow anterior a la vuelta al servicio: no abre una orden.
         detect(vehicle, MaintenanceReason.BATTERY_LOW, 12, DETECTED);
         assertThat(ordersOf(vehicle)).hasSize(1);
 
-        // Una detección posterior sí es una avería nueva.
         detect(vehicle, MaintenanceReason.FAULT, null, Instant.parse(completedAt).plusSeconds(60));
         assertThat(ordersOf(vehicle)).extracting(order -> order.get("status")).containsExactly("COMPLETED", "OPEN");
     }
-
-    // ---- Retirar ----
 
     @Test
     void withdrawingPutsTheVehicleInWithdrawnAndPublishesTheEventOnce() {
@@ -192,8 +186,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
         assertThat(getOrder(orderId, Role.ADMIN).getBody()).containsEntry("status", "OPEN");
     }
 
-    // ---- Registrar la tarea ----
-
     @Test
     void startingARechargeAsksForChargingAndNeedsNoEvent() {
         String vehicle = newId("v");
@@ -262,8 +254,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
                 .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
-    // ---- Volver al servicio ----
-
     @Test
     void completingReturnsTheVehicleToServiceInItsZoneAndPublishesTheEventOnce() {
         String vehicle = newId("v");
@@ -280,7 +270,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
         Map<String, Object> event = eventOf("VehicleReturnedToService", orderId);
         assertThat(event).containsEntry("zone", "zone-norte").containsEntry("vehicle", vehicle);
 
-        // Repetir la petición responde lo mismo, con la zona guardada, y no emite otro evento.
         ResponseEntity<Map> again = post(orderId, "complete", "operario-1", Role.MAINTENANCE, null);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(again.getBody()).containsEntry("zoneId", "zone-norte");
@@ -350,8 +339,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    // ---- Consultas, roles y errores ----
-
     @Test
     void listFiltersByStatusAndVehicleAndRejectsAnUnknownStatus() {
         String vehicle = newId("v");
@@ -409,8 +396,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
-    // ---- Resumen para el dashboard ----
-
     @Test
     void theSummaryCountsEachOrderInItsStateAndTheFourStatesAlwaysCome() {
         Map before = summary(Role.ADMIN).getBody();
@@ -451,8 +436,6 @@ class MaintenanceOrderApiTest extends AbstractIntegrationTest {
         assertThat(summary(Role.MAINTENANCE).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(rest.getForEntity(BASE + "/summary", Map.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
-
-    // ---- Ayudas ----
 
     private ResponseEntity<Map> summary(Role role) {
         return rest.exchange(BASE + "/summary", HttpMethod.GET, as("a-1", role, null), Map.class);

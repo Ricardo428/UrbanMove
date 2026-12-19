@@ -146,9 +146,7 @@ class ExpirationJobTest {
         Claims claims = Jwts.parser().verifyWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
                 .clock(() -> Date.from(now)).build().parseSignedClaims(token).getPayload();
         Instant expiresAt = claims.getExpiration().toInstant();
-        // Cubre el presupuesto más una llamada en curso (el peor caso de una ejecución)...
         assertThat(expiresAt).isAfter(now.plus(ExpirationJob.DEFAULT_BUDGET).plusSeconds(5));
-        // ...y no se queda válido mucho más que el timeout de la Lambda (60 s en Terraform).
         assertThat(expiresAt).isBeforeOrEqualTo(now.plus(Duration.ofMinutes(2)));
     }
 

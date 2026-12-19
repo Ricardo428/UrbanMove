@@ -27,8 +27,6 @@ class HealthEndpointTest extends AbstractIntegrationTest {
 
     @Test
     void flywayCreatesTheOrderTableAndTheMessagingTables() {
-        // V1 del servicio y R__urbanmove_messaging de libs/messaging: outbox para publicar, processed_events para
-        // descartar duplicados.
         assertThat(jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'", String.class))
                 .contains("maintenance_orders", "outbox_events", "processed_events");

@@ -1,4 +1,3 @@
--- Estado operativo y zona actual de cada recurso. Availability es su única dueña (docs/states.md).
 -- reservation_id y ride_id identifican quién tiene el recurso mientras está RESERVED o IN_USE.
 CREATE TABLE vehicle_state (
     vehicle_id     VARCHAR(64)              PRIMARY KEY,
@@ -12,5 +11,4 @@ CREATE TABLE vehicle_state (
     updated_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
 
--- La app de usuarios lista los disponibles por zona y tipo.
 CREATE INDEX vehicle_state_zone_status ON vehicle_state (zone_id, status);

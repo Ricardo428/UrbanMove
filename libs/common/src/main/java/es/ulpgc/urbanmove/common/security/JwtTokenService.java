@@ -10,7 +10,8 @@ import java.util.Date;
 import javax.crypto.SecretKey;
 
 /**
- * Emite (solo lo usa identity) y comprueba tokens JWT firmados con HS256.
+ * Emite y comprueba tokens JWT firmados con HS256: identity emite los de usuario y cada servicio firma su
+ * token de servicio en cada llamada.
  * El secreto llega por configuración (variable de entorno URBANMOVE_JWT_SECRET), nunca en el repositorio.
  */
 public class JwtTokenService {

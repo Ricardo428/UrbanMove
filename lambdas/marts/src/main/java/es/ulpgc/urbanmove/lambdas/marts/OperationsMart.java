@@ -32,7 +32,6 @@ final class OperationsMart implements Mart {
     public MartPayload build(LakeReader lake, Instant now, int lookbackDays) {
         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
         LocalDate firstDay = today.minusDays(lookbackDays - 1L);
-        // Ventanas de días enteros UTC: el de hoy entra completo y se va completando.
         Instant windowFrom = firstDay.atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant windowTo = today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
 

@@ -2,7 +2,6 @@
 -- migraciones versionadas. Es repetible: se vuelve a lanzar si cambia este fichero, por eso todo lleva
 -- IF NOT EXISTS. Un cambio de columnas en una tabla ya creada necesitaría su propia migración.
 
--- Outbox: el evento se guarda en la misma transacción que el cambio de estado y OutboxRelay lo publica después.
 CREATE TABLE IF NOT EXISTS outbox_events (
     event_id        UUID PRIMARY KEY,
     event_type      VARCHAR(64)              NOT NULL,
@@ -17,7 +16,6 @@ CREATE TABLE IF NOT EXISTS outbox_events (
 CREATE INDEX IF NOT EXISTS outbox_events_pending
     ON outbox_events (next_attempt_at) WHERE published_at IS NULL;
 
--- Eventos ya procesados por este servicio: un eventId repetido se descarta.
 CREATE TABLE IF NOT EXISTS processed_events (
     event_id     UUID PRIMARY KEY,
     event_type   VARCHAR(64)              NOT NULL,

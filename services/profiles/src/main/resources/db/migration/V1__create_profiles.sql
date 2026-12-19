@@ -1,4 +1,3 @@
--- Perfiles de usuario. Profiles es su único dueño (docs/data-ownership.md).
 -- user_id es el identificador de Identity (u-1001); no hay clave ajena porque es otra base de datos.
 -- La baja es lógica: el perfil pasa a INACTIVE y los datos se conservan.
 CREATE TABLE profiles (

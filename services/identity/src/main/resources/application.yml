@@ -21,22 +21,18 @@ management:
 
 urbanmove:
   security:
-    # La clave de firma llega por variable de entorno (mínimo 32 caracteres). No se escribe aquí.
     jwt-secret: ${URBANMOVE_JWT_SECRET:}
     jwt-expiration-seconds: 3600
     public-paths:
       - /api/v1/identity/register
       - /api/v1/identity/login
       - /api/v1/identity/validate
-  # Bus de eventos (libs/messaging): publica UserRegistered y consume UserDeactivated.
-  # Sin topic, los eventos se quedan en la outbox hasta que se configure; sin cola, no consume.
   messaging:
     topic-arn: ${URBANMOVE_EVENTS_TOPIC_ARN:}
     queue-url: ${URBANMOVE_EVENTS_QUEUE_URL:}
     endpoint: ${AWS_ENDPOINT_URL:}
     region: ${AWS_REGION:us-east-1}
   identity:
-    # Primer ADMIN: se crea al arrancar si no existe. Sin estas variables no se crea ninguno.
     bootstrap-admin:
       email: ${BOOTSTRAP_ADMIN_EMAIL:}
       password: ${BOOTSTRAP_ADMIN_PASSWORD:}

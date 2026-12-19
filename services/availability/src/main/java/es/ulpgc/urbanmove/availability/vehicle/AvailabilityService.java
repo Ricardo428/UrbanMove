@@ -88,8 +88,6 @@ public class AvailabilityService {
         return get(vehicleId);
     }
 
-    // --- efectos de los eventos que consume ---
-
     @Transactional
     public void register(String vehicleId, VehicleType type, String zoneId) {
         if (!vehicles.insertAvailable(vehicleId, type, zoneId)) {

@@ -1,6 +1,5 @@
 -- Data mart de viajes (docs/apis/api-analytics.md, sección 3): viajes terminados por hora de fin, zona de origen, zona de
 -- destino y tipo de vehículo, con la suma de duraciones y de costes (las medias se calculan al consultar).
--- Lo escribe la Lambda de data marts por ventanas completas (PUT /api/v1/analytics/marts/rides).
 CREATE TABLE mart_rides (
     bucket_start           TIMESTAMPTZ   NOT NULL,
     origin_zone_id         VARCHAR(64)   NOT NULL,

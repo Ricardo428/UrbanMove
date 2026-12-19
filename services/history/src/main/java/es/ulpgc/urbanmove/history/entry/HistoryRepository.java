@@ -25,8 +25,9 @@ public class HistoryRepository {
 
     /**
      * Guarda la entrada. Se ejecuta dentro de la transacción de EventConsumer, junto con processed_events.
-     * Si el event_id ya existe, la clave primaria lanza una excepción: es una red de seguridad, porque los
-     * duplicados normales ya los descarta processed_events antes de llegar aquí.
+     * Si ya existe la entrada de ese event_id y vehículo, el índice único history_entries_event_vehicle lanza una
+     * excepción: es una red de seguridad, porque los duplicados normales ya los descarta processed_events antes de
+     * llegar aquí.
      */
     public void save(HistoryEntry entry) {
         jdbc.update("INSERT INTO history_entries (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb)",

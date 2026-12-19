@@ -16,7 +16,6 @@ import java.util.List;
  */
 public class IngestHandler implements RequestHandler<SQSEvent, SQSBatchResponse> {
 
-    // Se crea una vez por contenedor y se reutiliza entre invocaciones: abrir el cliente de S3 es lo más lento.
     private static IngestJob shared;
 
     private final IngestJob job;

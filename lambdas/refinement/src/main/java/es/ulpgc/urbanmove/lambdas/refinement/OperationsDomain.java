@@ -55,7 +55,6 @@ final class OperationsDomain implements CuratedDomain {
 
     @Override
     public List<Fact> build(TrustedView view) {
-        // Dos eventos distintos de la misma orden (un reenvío con otro eventId) cuentan como uno: el primero.
         Map<String, RelocationOrderCreated> created = new LinkedHashMap<>();
         for (EventEnvelope event : view.events(EventType.RELOCATION_ORDER_CREATED)) {
             RelocationOrderCreated order = event.payloadAs(RelocationOrderCreated.class);

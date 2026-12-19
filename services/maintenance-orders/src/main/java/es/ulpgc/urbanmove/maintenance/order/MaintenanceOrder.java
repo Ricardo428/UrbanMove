@@ -4,8 +4,8 @@ import es.ulpgc.urbanmove.events.MaintenanceReason;
 import java.time.Instant;
 
 /**
- * Una orden de mantenimiento tal como está en la base de datos. batteryLevelPercent, task, operatorId, zoneId y
- * las marcas de tiempo de cada paso son null hasta que la orden llega a ese paso.
+ * Una orden de mantenimiento tal como está en la base de datos. batteryLevelPercent es null si el motivo no es la
+ * batería; task, operatorId, zoneId y las marcas de tiempo de cada paso son null hasta que la orden llega a ese paso.
  */
 public record MaintenanceOrder(
         long id,

@@ -54,8 +54,6 @@ class ServiceClientsTest {
         server.stop(0);
     }
 
-    // --- analytics ---
-
     @Test
     void readsTheDemandOfTheLastHourWithItsWindow() {
         answers.put("/api/v1/analytics/demand?windowMinutes=60", new Answer(200, """
@@ -116,8 +114,6 @@ class ServiceClientsTest {
                 .hasMessageContaining("analytics no responde");
     }
 
-    // --- availability ---
-
     @Test
     void countsAvailableVehiclesByTypeAndZone() {
         answers.put("/api/v1/availability?type=BIKE", new Answer(200, """
@@ -149,8 +145,6 @@ class ServiceClientsTest {
                 .hasMessageContaining("availability respondió HTTP 500");
     }
 
-    // --- configuración ---
-
     @Test
     void aMissingOrShortSecretStopsTheLambda() {
         assertThatThrownBy(() -> new ServiceToken(null, Clock.systemUTC()))
@@ -165,8 +159,6 @@ class ServiceClientsTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("analytics");
     }
-
-    // --- utilidades ---
 
     private AnalyticsDemandSource analytics() {
         return new AnalyticsDemandSource(new ServiceHttp("analytics", baseUrl, http, tokens));

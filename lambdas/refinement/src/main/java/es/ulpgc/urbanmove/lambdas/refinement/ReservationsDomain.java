@@ -63,7 +63,6 @@ final class ReservationsDomain implements CuratedDomain {
             resolve(resolutions, expired.reservationId(), new Resolution("EXPIRED", 2, expired.expiredAt()));
         }
 
-        // Dos eventos distintos de la misma reserva (un reenvío con otro eventId) cuentan como una: el primero.
         Map<String, EventEnvelope> created = new LinkedHashMap<>();
         for (EventEnvelope event : view.events(EventType.VEHICLE_RESERVED)) {
             created.putIfAbsent(event.payloadAs(VehicleReserved.class).reservationId(), event);

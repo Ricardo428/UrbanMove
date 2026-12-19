@@ -33,8 +33,6 @@ class InventoryApiTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    // --- alta ---
-
     @Test
     void registerCreatesTheVehicleAndPublishesVehiclePurchased() {
         String serial = uniqueSerial();
@@ -151,8 +149,6 @@ class InventoryApiTest extends AbstractIntegrationTest {
         }
     }
 
-    // --- consulta ---
-
     @Test
     void anyUserCanGetAVehicle() {
         String serial = uniqueSerial();
@@ -185,8 +181,6 @@ class InventoryApiTest extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
-
-    // --- listado ---
 
     @Test
     void listFiltersByTypeAndAdministrativeStatus() {
@@ -229,8 +223,6 @@ class InventoryApiTest extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
-
-    // --- ayudas ---
 
     private ResponseEntity<Map> register(Role role, Map<String, Object> body) {
         return rest.exchange(BASE, HttpMethod.POST, as("u-2001", role, body), Map.class);

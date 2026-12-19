@@ -37,8 +37,6 @@ class ProfilesApiTest extends AbstractIntegrationTest {
     @Autowired
     private JwtTokenService tokens;
 
-    // --- crear y actualizar ---
-
     @Test
     void theFirstPutCreatesTheProfile() {
         String user = newUser();
@@ -148,8 +146,6 @@ class ProfilesApiTest extends AbstractIntegrationTest {
         assertThat(count(user)).isEqualTo(1);
     }
 
-    // --- consultar ---
-
     @Test
     void aUserWithoutProfileGetsNotFound() {
         ResponseEntity<Map> response = get(newUser());
@@ -183,8 +179,6 @@ class ProfilesApiTest extends AbstractIntegrationTest {
     void getWithoutTokenIsUnauthorized() {
         assertThat(rest.getForEntity(ME, Map.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
-
-    // --- baja lógica ---
 
     @Test
     void deleteDeactivatesTheProfileWithoutRemovingTheData() {
@@ -274,8 +268,6 @@ class ProfilesApiTest extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
-
-    // --- ayudas ---
 
     private ResponseEntity<Map> put(String user, Map<String, Object> body) {
         return rest.exchange(ME, HttpMethod.PUT, as(user, Role.USER, body), Map.class);

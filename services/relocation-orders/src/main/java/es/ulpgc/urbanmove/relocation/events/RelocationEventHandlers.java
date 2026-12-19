@@ -9,8 +9,8 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Eventos que consume relocation-orders (docs/apis/api-relocation-orders.md). libs/messaging descarta los eventId
- * repetidos (processed_events) en la misma transacción que la orden. Dos hotspots distintos de la misma zona (dos
- * eventId) los frena el índice único parcial de órdenes activas.
+ * repetidos (processed_events) en la misma transacción que la orden. Dos hotspots distintos de la misma zona y
+ * tipo (dos eventId) los frena el índice único parcial de órdenes activas.
  */
 @Configuration
 public class RelocationEventHandlers {

@@ -52,8 +52,6 @@ class DemandApiTest extends AbstractIntegrationTest {
         current = Instant.ofEpochSecond(Math.floorDiv(now.getEpochSecond(), 900L) * 900L);
     }
 
-    // ---- Quién puede ----
-
     @Test
     void everyEndpointNeedsAToken() {
         assertThat(rest.getForEntity(BASE + "/demand", Map.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -73,8 +71,6 @@ class DemandApiTest extends AbstractIntegrationTest {
             assertThat(put("demand", emptyWindow(), role).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         }
     }
-
-    // ---- GET /demand?windowMinutes ----
 
     @Test
     void withoutAnyBuildTheWindowIsEmptyAndTheDataIsMarkedAsNeverBuilt() {
@@ -166,8 +162,6 @@ class DemandApiTest extends AbstractIntegrationTest {
 
         assertThat((List) get("/demand", Role.ADMIN).getBody().get("zones")).isEmpty();
     }
-
-    // ---- PUT /marts/demand ----
 
     @Test
     void writingAWindowReportsWhatWasWritten() {
@@ -276,8 +270,6 @@ class DemandApiTest extends AbstractIntegrationTest {
         assertThat((String) unknown.getBody().get("message")).contains("desconocido");
     }
 
-    // ---- dataUpTo y estado de los marts ----
-
     @Test
     void dataUpToNeverGoesBackwards() {
         Instant from = current.minus(2, ChronoUnit.HOURS);
@@ -315,8 +307,6 @@ class DemandApiTest extends AbstractIntegrationTest {
                 .containsEntry("rowsWritten", 1);
         assertThat(status.get("refreshedAt")).isNotNull();
     }
-
-    // ---- GET /demand/series ----
 
     @Test
     void theSeriesGroupsByTheRequestedGranularityInUtc() {
@@ -390,8 +380,6 @@ class DemandApiTest extends AbstractIntegrationTest {
             assertThat(response.getStatusCode()).as(query).isEqualTo(HttpStatus.BAD_REQUEST);
         }
     }
-
-    // ---- ayudas ----
 
     private List<Map> rows(String path) {
         ResponseEntity<Map> response = get(path, Role.ADMIN);

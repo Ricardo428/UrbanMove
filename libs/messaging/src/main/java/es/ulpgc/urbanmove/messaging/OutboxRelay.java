@@ -81,7 +81,7 @@ public class OutboxRelay implements SmartLifecycle {
         return running;
     }
 
-    /** Publica lotes hasta vaciar lo pendiente. Lo llama el planificador; público para poder forzarlo en pruebas. */
+    /** Publica lotes mientras salgan completos: un lote incompleto significa que no queda nada pendiente. */
     public void relayPending() {
         try {
             int read;
@@ -90,7 +90,6 @@ public class OutboxRelay implements SmartLifecycle {
                 read = count == null ? 0 : count;
             } while (read == settings.batchSize() && running);
         } catch (RuntimeException e) {
-            // Por ejemplo, la base de datos no responde. Se reintenta en la siguiente pasada.
             log.error("No se pudo leer la outbox", e);
         }
     }

@@ -128,8 +128,6 @@ class HotspotConsumptionTest extends AbstractIntegrationTest {
         assertThat(createdEventsTo(centro)).isEmpty();
     }
 
-    // ---- Ayudas ----
-
     private void detectHotspot(String zoneId, VehicleType type) {
         DemandHotspotDetected payload = new DemandHotspotDetected(zoneId, type, 1, 12,
                 WINDOW_END.minusSeconds(3600), WINDOW_END);

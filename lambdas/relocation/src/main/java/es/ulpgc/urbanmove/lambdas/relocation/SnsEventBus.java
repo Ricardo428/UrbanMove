@@ -46,7 +46,6 @@ public final class SnsEventBus implements EventBus {
 
     @Override
     public void publish(EventEnvelope event) {
-        // El mismo atributo que pone el relay de libs/messaging, para que las suscripciones filtradas lo vean.
         sns.publish(request -> request
                 .topicArn(topicArn)
                 .message(EventJson.write(event))

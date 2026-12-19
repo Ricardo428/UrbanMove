@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 class JwtTokenServiceTest {
 
-    // Clave solo para tests, no es ninguna credencial real.
     private static final String SECRET = "clave-solo-para-tests-de-urbanmove-0123456789";
     private static final String OTHER_SECRET = "otra-clave-distinta-para-tests-urbanmove-9876";
 

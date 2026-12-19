@@ -4,7 +4,7 @@ import es.ulpgc.urbanmove.events.EventPayload;
 import es.ulpgc.urbanmove.events.VehicleType;
 import java.time.Instant;
 
-/** Orden para mover recursos de una zona con exceso a otra con déficit. */
+/** Orden para llevar recursos de un tipo a la zona del hotspot, desde la otra zona con más disponibles. */
 public record RelocationOrderCreated(
         String orderId,
         String fromZoneId,

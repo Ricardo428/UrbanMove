@@ -95,14 +95,12 @@ public final class ExpirationJob {
     }
 
     public Result run(Consumer<String> log) {
-        // Un identificador por ejecución: permite seguirla en los logs de la Lambda y de reservations.
         String correlationId = "lambda-expiration-" + UUID.randomUUID();
         String token = serviceToken();
 
         List<String> overdue = listOverdue(token, correlationId);
         log.accept("[" + correlationId + "] reservas vencidas: " + overdue.size());
 
-        // Si se acaba el presupuesto, las que faltan siguen vencidas y salen en la consulta del minuto siguiente.
         Instant deadline = clock.instant().plus(budget);
         int expired = 0;
         int alreadyHandled = 0;

@@ -17,6 +17,5 @@ management:
 
 urbanmove:
   security:
-    # La clave de firma llega por variable de entorno (mínimo 32 caracteres). No se escribe aquí.
     jwt-secret: ${URBANMOVE_JWT_SECRET:}
     jwt-expiration-seconds: 3600

@@ -8,7 +8,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * Configuración de seguridad de cada servicio (prefijo urbanmove.security).
  *
  * @param jwtSecret            clave de firma HS256, de al menos 32 caracteres, por variable de entorno
- * @param jwtExpirationSeconds validez del token; solo la usa identity al emitirlo
+ * @param jwtExpirationSeconds validez de los tokens que emite el servicio (los de usuario en identity, los de
+ *                             servicio en el resto)
  * @param publicPaths          rutas sin token, además de /actuator/health y /actuator/info
  */
 @ConfigurationProperties(prefix = "urbanmove.security")

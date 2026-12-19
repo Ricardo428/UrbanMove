@@ -31,7 +31,8 @@ public class EventPublisher {
     }
 
     /**
-     * Guarda el evento en la outbox con el X-Correlation-Id de la petición en curso.
+     * Guarda el evento en la outbox con el correlationId del flujo en curso: el de la petición HTTP o,
+     * dentro de un EventHandler, el del evento recibido.
      *
      * @throws IllegalStateException si no hay una transacción activa: sin ella el evento podría
      *                               guardarse aunque el cambio de estado fallara, o al revés

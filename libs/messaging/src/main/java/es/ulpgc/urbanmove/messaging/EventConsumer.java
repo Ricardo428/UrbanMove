@@ -81,7 +81,6 @@ public class EventConsumer implements SmartLifecycle {
         running = false;
         if (worker != null) {
             try {
-                // Como mucho, lo que dure el long polling en curso.
                 worker.join(settings.waitTime().toMillis() + 5_000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -152,7 +151,6 @@ public class EventConsumer implements SmartLifecycle {
         }
     }
 
-    /** true si es la primera vez que se ve este eventId. Con dos réplicas a la vez, la segunda espera y ve 0. */
     private boolean markProcessed(EventEnvelope event) {
         return jdbc.update("""
                         INSERT INTO processed_events (event_id, event_type) VALUES (?, ?)

@@ -1,4 +1,3 @@
--- Zonas de operación. Zones es su única dueña (docs/data-ownership.md).
 -- El zoneId lo elige quien crea la zona (por ejemplo zone-centro); center y radius son metadatos simplificados.
 CREATE TABLE zones (
     zone_id         VARCHAR(64)              PRIMARY KEY,

@@ -37,8 +37,6 @@ class RelocationOrderApiTest extends AbstractIntegrationTest {
     @Autowired
     private RelocationOrderService orders;
 
-    // ---- Listar y ver ----
-
     @Test
     void anOperatorSeesAnOpenOrderInTheListAndInDetailWithoutOperatorNorVehicles() {
         String orderId = newOrder();
@@ -85,8 +83,6 @@ class RelocationOrderApiTest extends AbstractIntegrationTest {
         assertThat(get("mo-210", Role.MAINTENANCE).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
-    // ---- Cancelar ----
-
     @Test
     void anAdminCancelsAnOpenOrderAndTheZoneCanGetANewOne() {
         String zone = newZone();
@@ -119,8 +115,6 @@ class RelocationOrderApiTest extends AbstractIntegrationTest {
         assertThat(cancel(orderId, Role.MAINTENANCE).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(get(orderId, Role.ADMIN).getBody()).containsEntry("status", "OPEN");
     }
-
-    // ---- Ayudas ----
 
     private String newOrder() {
         return newOrder(newZone());

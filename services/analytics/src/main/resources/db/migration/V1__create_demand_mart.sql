@@ -1,6 +1,5 @@
 -- Data mart de demanda (docs/apis/api-analytics.md): peticiones de vehículo por franja de 15 minutos, zona y tipo.
--- Una petición es un VehicleReserved o un RideStarted sin reserva previa. Lo escribe la Lambda de data marts,
--- siempre por ventanas completas (PUT /api/v1/analytics/marts/demand): borrar la ventana e insertar sus filas.
+-- Una petición es un VehicleReserved o un RideStarted sin reserva previa.
 CREATE TABLE mart_demand (
     bucket_start              TIMESTAMPTZ NOT NULL,
     zone_id                   VARCHAR(64) NOT NULL,

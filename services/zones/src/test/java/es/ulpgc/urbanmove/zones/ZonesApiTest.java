@@ -23,8 +23,6 @@ class ZonesApiTest extends AbstractIntegrationTest {
     @Autowired
     private TestRestTemplate rest;
 
-    // --- crear ---
-
     @Test
     void anAdminCreatesAnActiveZone() {
         String zoneId = uniqueZoneId();
@@ -111,8 +109,6 @@ class ZonesApiTest extends AbstractIntegrationTest {
         }
     }
 
-    // --- consultar ---
-
     @Test
     void anyUserCanGetAZoneWithItsMetadata() {
         String zoneId = uniqueZoneId();
@@ -144,8 +140,6 @@ class ZonesApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    // --- listar ---
-
     @Test
     void listReturnsSummariesAndFiltersByActive() {
         String activeId = uniqueZoneId();
@@ -176,8 +170,6 @@ class ZonesApiTest extends AbstractIntegrationTest {
             assertThat(response.getStatusCode()).as(value).isEqualTo(HttpStatus.BAD_REQUEST);
         }
     }
-
-    // --- actualizar ---
 
     @Test
     void anAdminUpdatesAndDeactivatesAZone() {
@@ -231,8 +223,6 @@ class ZonesApiTest extends AbstractIntegrationTest {
             assertThat(response.getStatusCode()).as(invalid.toString()).isEqualTo(HttpStatus.BAD_REQUEST);
         }
     }
-
-    // --- ayudas ---
 
     private ResponseEntity<Map> create(Role role, Map<String, Object> body) {
         return rest.exchange(BASE, HttpMethod.POST, as("u-2001", role, body), Map.class);

@@ -45,7 +45,6 @@ final class RidesDomain implements CuratedDomain {
             RideStarted started = event.payloadAs(RideStarted.class);
             typeByRide.putIfAbsent(started.rideId(), DemandDomain.typeName(started.vehicleType()));
         }
-        // Dos eventos distintos del mismo viaje (un reenvío con otro eventId) cuentan como un solo viaje: el primero.
         Map<String, RideFinished> finishedByRide = new LinkedHashMap<>();
         for (EventEnvelope event : view.events(EventType.RIDE_FINISHED)) {
             RideFinished finished = event.payloadAs(RideFinished.class);

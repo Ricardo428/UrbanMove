@@ -47,7 +47,6 @@ public class HistoryEventHandlers {
 
     @Bean
     EventHandler<RideStarted> rideStartedHistory(HistoryRepository history) {
-        // reservationId es null si el viaje empezó sin reserva.
         return handler(RideStarted.class, (payload, event) -> history.save(HistoryEntry.from(
                 event, payload.userId(), payload.vehicleId(), payload.reservationId(), payload.rideId())));
     }

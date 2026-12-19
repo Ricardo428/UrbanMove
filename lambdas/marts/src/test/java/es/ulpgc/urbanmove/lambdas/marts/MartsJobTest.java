@@ -127,7 +127,6 @@ class MartsJobTest {
     @Test
     void whenAnalyticsIsDownTheRunReportsIt() {
         lake.setWatermark("2026-11-20T10:06:30Z");
-        // Nadie escucha en el puerto 1: la conexión se rechaza.
         AnalyticsClient down = new AnalyticsClient("http://127.0.0.1:1", SECRET, HttpClient.newHttpClient(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 

@@ -52,8 +52,6 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
     @Autowired
     private EventHandler<RideFinished> finished;
 
-    // --- consulta ---
-
     @Test
     void listsOnlyAvailableVehiclesFilteredByZoneAndType() {
         String zone = "zone-" + UUID.randomUUID();
@@ -105,8 +103,6 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
     void getAnUnknownVehicleIsNotFound() {
         assertThat(get("v-no-existe").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
-
-    // --- reservar ---
 
     @Test
     void reserveMovesAnAvailableVehicleToReserved() {
@@ -170,8 +166,6 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
         }
     }
 
-    // --- iniciar viaje ---
-
     @Test
     void startWithItsReservationMovesTheVehicleToInUse() {
         String vehicle = newVehicle(VehicleType.SCOOTER, "zone-centro");
@@ -204,8 +198,6 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
 
         assertThat(post(vehicle, "start", Role.ADMIN, Map.of()).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
-
-    // --- cambios de estado de mantenimiento y recolocación ---
 
     @Test
     void maintenanceFollowsTheStateMachineUntilTheVehicleIsBackInService() {
@@ -257,8 +249,6 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
-    // --- eventos consumidos ---
-
     @Test
     void aRepeatedVehiclePurchasedDoesNotResetTheVehicle() {
         String vehicle = newVehicle(VehicleType.SCOOTER, "zone-centro");
@@ -305,10 +295,6 @@ class AvailabilityApiTest extends AbstractIntegrationTest {
         assertThat(get(charged).getBody()).containsEntry("status", "AVAILABLE").containsEntry("zoneId", "zone-sur");
         assertThat(get(flat).getBody()).containsEntry("status", "LOW_BATTERY").containsEntry("zoneId", "zone-sur");
     }
-
-    // --- utilidades ---
-
-    // --- resumen para el dashboard ---
 
     @Test
     void theSummaryCountsVehiclesByStatusAndZoneAndAllNineStatesAlwaysCome() {

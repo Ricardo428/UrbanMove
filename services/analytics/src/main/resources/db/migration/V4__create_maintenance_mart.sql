@@ -1,7 +1,6 @@
 -- Data mart de mantenimiento (docs/apis/api-analytics.md, sección 5): por día y motivo, detecciones de batería baja,
 -- retiradas y reincorporaciones, y el tiempo fuera de servicio de las reincorporaciones cuya retirada se conoce. La media
 -- de horas se calcula al consultar (out_of_service_minutes / returned_timed / 60).
--- Lo escribe la Lambda de data marts por ventanas de días enteros UTC (PUT /api/v1/analytics/marts/maintenance).
 CREATE TABLE mart_maintenance (
     day                   DATE        NOT NULL,
     reason                VARCHAR(16) NOT NULL,

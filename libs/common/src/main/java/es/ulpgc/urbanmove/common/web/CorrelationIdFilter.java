@@ -21,7 +21,10 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
 
     private static final Pattern VALID = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
 
-    /** Id de la petición que se está atendiendo en este hilo, o null fuera de una petición. */
+    /**
+     * Id del flujo que se atiende en este hilo: el de la petición HTTP o el del evento que procesan EventConsumer
+     * y OutboxRelay; null si no hay ninguno.
+     */
     public static String current() {
         return MDC.get(MDC_KEY);
     }

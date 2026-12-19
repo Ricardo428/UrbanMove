@@ -63,11 +63,9 @@ class MessagingIntegrationTest {
     static {
         POSTGRES.start();
         LOCALSTACK.start();
-        // Credenciales ficticias de LocalStack, para los clientes que crea la autoconfiguración.
         System.setProperty("aws.accessKeyId", LOCALSTACK.getAccessKey());
         System.setProperty("aws.secretAccessKey", LOCALSTACK.getSecretKey());
 
-        // Lo mismo que crea infra/terraform para un consumidor, con reintentos rápidos.
         try (SnsClient sns = snsClient(); SqsClient sqs = sqsClient()) {
             TOPIC_ARN = sns.createTopic(r -> r.name("test-events")).topicArn();
             DLQ_URL = sqs.createQueue(r -> r.queueName("test-consumer-dlq")).queueUrl();
@@ -126,7 +124,6 @@ class MessagingIntegrationTest {
         assertThat(received.type()).isEqualTo("UserRegistered");
         assertThat(received.source()).isEqualTo("messaging-test-service");
         assertThat(received.correlationId()).isEqualTo("c-flujo001");
-        // El handler ve el correlationId del evento en el MDC, así que sus logs y sus eventos lo heredan.
         assertThat(handler.correlationSeen.get(userId)).isEqualTo("c-flujo001");
         assertThat(jdbc.queryForObject(
                 "SELECT published_at IS NOT NULL FROM outbox_events WHERE event_id = ?",
@@ -248,7 +245,6 @@ class MessagingIntegrationTest {
         // La cola de la prueba tiene maxReceiveCount = 2 (la de Terraform, 3): el handler lo intentó esas veces.
         assertThat(handler.attempts(userId)).isEqualTo(2);
         assertThat(handler.successes(userId)).isZero();
-        // Cada intento fallido se deshizo con su transacción: el evento no consta como procesado.
         assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_events WHERE event_id = ?",
                 Integer.class, event.eventId())).isZero();
     }

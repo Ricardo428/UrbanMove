@@ -17,10 +17,8 @@ management:
 
 urbanmove:
   security:
-    # La clave de firma llega por variable de entorno (mínimo 32 caracteres). No se escribe aquí.
     jwt-secret: ${URBANMOVE_JWT_SECRET:}
     jwt-expiration-seconds: 3600
-  # Bus de eventos (libs/messaging). History no publica nada: solo lee su cola. Sin cola, no recibe eventos.
   messaging:
     topic-arn: ${URBANMOVE_EVENTS_TOPIC_ARN:}
     queue-url: ${URBANMOVE_EVENTS_QUEUE_URL:}

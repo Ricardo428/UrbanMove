@@ -37,7 +37,6 @@ final class S3LakeStore implements LakeStore {
 
     @Override
     public List<String> list(String prefix) {
-        // El paginador sigue pidiendo páginas mientras haya más de 1000 claves.
         return s3.listObjectsV2Paginator(request -> request.bucket(bucket).prefix(prefix)).contents().stream()
                 .map(object -> object.key()).sorted().toList();
     }

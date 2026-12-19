@@ -66,7 +66,6 @@ final class MartsJob {
         Instant now = clock.instant();
         List<String> written = new ArrayList<>();
         List<String> failed = new ArrayList<>();
-        // Un mart que falla no impide escribir los demás: la ejecución falla al final, con todos los errores.
         for (Mart mart : marts) {
             try {
                 MartPayload payload = mart.build(lake, now, lookbackDays);
